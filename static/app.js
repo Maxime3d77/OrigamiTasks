@@ -255,7 +255,7 @@ function sshServerForm(serverId=null){
 function users(){return title('Utilisateurs & permissions','Identités LDAP et groupes affectés aux autorisations des workflows.')+`<div class="panel"><div class="panel-title"><h2>Comptes connectés</h2><span class="hint">Les rôles sont attribués à la connexion LDAP</span></div><div id="userTable">Chargement...</div></div><div class="notice">Groupes par workflow : <b>Lecture</b>, <b>Exécution</b>, <b>Modification</b>. Un utilisateur non membre d'un groupe explicitement autorisé n'accède pas au workflow. Les administrateurs disposent de tous les droits. Les groupes et rôles LDAP sont configurés dans .env.</div>`}
 /* Partial coverage; distinguish working features from missing ones. */
 const plannedCatalog=[
- ['Déclencheurs','Manuel, webhook HTTP authentifié, CRON, date unique et intervalle.','Fichier créé/modifié, e-mail entrant, trap SNMP, seuil Zabbix, événement Windows, dépendances entre jobs.'],
+ ['Déclencheurs','Manuel, webhook HTTP authentifié, CRON, date unique, intervalle et déclenchement après un workflow.','Fichier créé/modifié, e-mail entrant, trap SNMP, seuil Zabbix et événements Windows ; dépendances AND/OR multi-sources.'],
  ['Logique','Conditions, branches réussite/échec, reprises, variables, transitions entre étapes.','Sous-workflows, approbation humaine, parallèle, rollback, verrous de concurrence.'],
  ['Données','Sélection et formatage JSON, conversion CSV ↔ JSON, variables de workflow.','PostgreSQL, MySQL, SQL Server, Oracle, JSONPath avancé, XML/XSLT, Excel et PDF.'],
  ['Fichiers & Cloud','Fichiers locaux confinés, SFTP, FTPS, pièces jointes SMTP.','SCP, rsync, SMB, WebDAV, S3, SharePoint, Azure Blob, compression et PGP.'],
