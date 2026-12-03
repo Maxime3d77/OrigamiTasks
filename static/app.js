@@ -69,7 +69,7 @@ function dashboardAgents(){
   +'<button class="btn primary" data-action="page" data-page="agents">Gérer les agents ↗</button></div>'
   +'<div class="table-wrap"><table><thead><tr><th>Agent</th><th>État</th><th>Plateforme / version</th><th>CPU</th><th>RAM</th><th>Dernier contact</th></tr></thead>'
   +'<tbody>'+(rows||'<tr><td colspan="6">Aucun agent enregistré.</td></tr>')+'</tbody></table></div>'
-  +'<p class="hint">Les agents de tâches classiques dépendent toujours de la console. Leur état « en ligne » ne garantit pas la disponibilité du PRA autonome.</p></div>';
+  +'<p class="hint">Les agents de tâches classiques communiquent avec la console OrigamiTasks.</p></div>';
 }
 function dashboardProxmox(){
   const dcs=state.datacenters||[];
@@ -259,7 +259,7 @@ const plannedCatalog=[
  ['Fichiers & Cloud','SCP, rsync, SMB, WebDAV, S3, SharePoint, Azure Blob, compression, PGP'],
  ['Communication','IMAP/POP3, email HTML, pièces jointes, Teams, Slack, Telegram, Matrix E2EE'],
  ['Infrastructure','Zabbix, NetBox, GLPI, Redmine, Pure Storage, PBS, PDM, Docker, Kubernetes'],
- ['Proxmox DR','Migration inter-clusters, backups, snapshots, réplication delta, tests PRA, fencing'],
+ ['Proxmox','Inventaire et opérations Proxmox depuis les workflows'],
  ['Enterprise','SSO Keycloak/OIDC, RBAC ressource, HA, plugin SDK, mises à jour signées des agents']
 ];
 function catalog(){const entries=state.catalog.available||[];const groups=[...new Set(entries.map(x=>x.category))];return title('Catalogue des tâches','Toutes les actions disponibles comme blocs de workflow, et les familles planifiées.')+`<div class="tool-row"><input id="catalogSearch" placeholder="Rechercher un bloc ou une famille de tâches..." style="flex:1;min-width:200px"/><span class="chip tag">${entries.length} blocs actifs</span></div>${groups.map(group=>`<div class="panel" style="margin-top:18px"><div class="panel-title"><h2>${e(group)}</h2><span class="status success">Intégré</span></div><div class="workflow-grid">${entries.filter(x=>x.category===group).map(item=>`<div class="job-card catalog-search-item" data-search="${e((item.name+' '+item.category+' '+item.type).toLowerCase())}"><h3>${e(item.name)}</h3><div class="muted tinytext">${e(item.type)}</div><div class="actions"><button class="btn tiny" data-action="create">＋ Créer un workflow</button></div></div>`).join('')}</div></div>`).join('')}<div class="panel" style="margin-top:18px"><div class="panel-title"><h2>Connecteurs et fonctionnalités prévues</h2><span class="chip folder">Roadmap</span></div><div class="workflow-grid">${plannedCatalog.map(([name,description])=>`<div class="job-card catalog-search-item" data-search="${e((name+' '+description).toLowerCase())}"><h3>${e(name)}</h3><p>${e(description)}</p><span class="chip folder">À développer</span></div>`).join('')}</div><p class="hint">Inventaire complet dans docs/FEATURE-CATALOG.md sur GitHub. « À développer » ne signifie pas que l’exécution est déjà disponible.</p></div>`}
@@ -513,9 +513,7 @@ function renderProxmoxDiscoveryResults(){
   const vmid=item.vmid??'—';
   return '<tr><td>'+e(label)+'</td><td><strong>'+e(item.name||item.vmid||item.id||'—')+'</strong></td>'
     +'<td>'+e(vmid)+'</td><td>'+e(item.node||'—')+'</td><td>'+e(item.status||'—')+'</td>'
-    +'<td>'+(item.type==='qemu'&&Number.isSafeInteger(Number(item.vmid))
-      ?'<div class="tool-row"><button class="btn tiny" data-action="assess-dr" data-id="'+d.dcId+'" data-vmid="'+e(item.vmid)+'">Évaluer PRA</button>'
-        +'<button class="btn tiny primary" data-action="protect-vm-resource" data-id="'+d.dcId+'" data-vmid="'+e(item.vmid)+'">Protéger</button></div>':'')
+    +'<td>—</td></tr>';
     +'</td></tr>';
  }).join('');
  $('#proxmoxDiscoveryTable').innerHTML='<table class="proxmox-discovery-table"><thead><tr>'
@@ -605,8 +603,8 @@ async function openClusterAgentWizard(dcId, overrideSuffix=''){
      [['','— Choisir une identité SSH —'],...credentials.map(c=>[c.id,c.name])],'')
   +'<label class="field"><span>Plateforme installée</span><input value="Linux · agent Standard / Proxmox" readonly></label></div>'
   +'<div class="fleet-modules"><strong>Modules à activer automatiquement après enrôlement</strong>'
-  +'<label class="test-wizard-option"><input type="checkbox" name="enable_proxmox" checked+'>'
-  +'<span><strong>Proxmox</strong><small>Associe les agents aux clusters du site. Les tokens PVE restent dans la console.</small></span></label>'
+  +'<label class="test-wizard-option"><input type="checkbox" name="enable_proxmox" checked>'
+  +'<span><strong>Proxmox</strong><small>Associe les agents aux nœuds Proxmox du cluster. Les tokens PVE restent dans la console.</small></span></label>'
   +'</div>'
   +'<label class="test-wizard-option"><input type="checkbox" name="approved" required><span>'
   +'<strong>Confirmer l’installation de l’agent sur tous les hôtes cochés</strong>'
@@ -739,7 +737,7 @@ function renderUpdateVersion(data){
 }
 function audit(){return title('Journal d’audit','Traçabilité des connexions, modifications, exécutions et opérations Git.')
   +'<div class="panel"><div class="tool-row"><label class="field"><span>Catégorie</span><select id="auditCategory">'
-  +option([['all','Tous'],['pra','PRA / Proxmox'],['agents','Agents / installations'],['jobs','Jobs / exécutions'],['security','Connexions / sécurité'],['system','Mises à jour / système']],state.auditCategory||'all')
+  +option([['all','Tous'],['pra','Historique ancien / Proxmox'],['agents','Agents / installations'],['jobs','Jobs / exécutions'],['security','Connexions / sécurité'],['system','Mises à jour / système']],state.auditCategory||'all')
   +'</select></label><label class="field"><span>Rechercher</span><input id="auditSearch" value="'+e(state.auditSearch||'')+'" placeholder="Action, auteur, VMID, détails..."></label>'
   +'<button class="btn" data-action="audit-refresh">Rechercher / Actualiser</button></div><div id="auditTable">Chargement...</div></div>'}
 function modal(title,body,footer='',wide=false){$('#modalRoot').innerHTML=`<div class="modal-overlay"><div class="modal ${wide?'xl':''}" role="dialog" aria-modal="true"><div class="modal-head"><h2>${title}</h2><button class="close" data-action="modal-close" aria-label="Fermer">×</button></div><div class="modal-body">${body}</div>${footer?`<div class="modal-footer">${footer}</div>`:''}</div></div>`}
@@ -1855,23 +1853,6 @@ async function bootstrap(){document.addEventListener('submit',handleSubmit);
   graphZoomTo((state.graphZoom||1)*(ev.deltaY>0?0.9:1.1),ev.clientX,ev.clientY);
  },{passive:false});
 try{initTheme();decorateSidebar()}catch(ex){console.error('OrigamiTasks initialisation:',ex)}try{const r=await api('/me');state.user=r.user;$('#auth').hidden=true;$('#application').hidden=false;$('#adminNav').hidden=!roleAdmin();if(!roleAdmin())$$('.side-admin').forEach(x=>x.hidden=true);$('#userAvatar').textContent=initials();await load();showPage('dashboard')}catch{$('#auth').hidden=false;$('#application').hidden=true}document.addEventListener('click',handleClick);document.addEventListener('input',ev=>{
- if(ev.target.closest('#drVMConfigForm')&&ev.target.name==='target_vmid'){
-  const status=document.getElementById('praVMIDStatus'),occupied=state.drVMOptions?.target_vmids_in_use||[];
-  if(status){const n=Number(ev.target.value);
-    status.textContent=Number.isInteger(n)&&n>=100
-       ?(occupied.includes(n)?'VMID occupé dans le dernier inventaire : utiliser Vérifier VMID':'VMID apparemment libre — vérifier avant la création')
-       :'VMID non valide';
-  }
- }
- if(ev.target.id==='praVMSearch'){
-  const selector=document.querySelector('#drVMConfigForm [name="source_vmid"]'),q=ev.target.value.toLowerCase().trim();
-  if(selector){const prev=selector.value;
-    const choices=(state.drVMOptions?.vms||[]).filter(v=>(v.name+' '+v.vmid+' '+v.node).toLowerCase().includes(q))
-       .sort((a,b)=>a.name.localeCompare(b.name,'fr',{sensitivity:'base',numeric:true}));
-    selector.innerHTML=option(choices.map(v=>[v.vmid,v.name+' — #'+v.vmid+' · '+v.node+' ['+v.status+']']),prev);
-    if(choices.some(v=>String(v.vmid)===prev))selector.value=prev;
-  }
- }
  if(ev.target.id==='credentialSearch'){state.credentialSearch=ev.target.value;filterCredentialRows()}
  if(ev.target.matches('#credentialTestForm [name="manual_host"]')){
   const panel=document.getElementById('sshHostTrustPanel');
@@ -1885,45 +1866,6 @@ try{initTheme();decorateSidebar()}catch(ex){console.error('OrigamiTasks initiali
  if(ev.target.id==='proxmoxResourceSearch'&&state.proxmoxDiscovery){state.proxmoxDiscovery.query=ev.target.value;state.proxmoxDiscovery.page=0;renderProxmoxDiscoveryResults();}
  if(ev.target.id==='proxmoxDcSearch'){const q=ev.target.value.toLowerCase().trim();$$('[data-dc-search]').forEach(card=>card.hidden=!card.dataset.dcSearch.includes(q));}
  if(ev.target.id==='catalogSearch'){const q=ev.target.value.toLowerCase().trim();$$('.catalog-search-item').forEach(card=>card.hidden=!card.dataset.search.includes(q));}});document.addEventListener('change',async ev=>{
- if(ev.target.id==='drVMPlanFilter'){
-  state.drVMPlanFilter=String(ev.target.value||'all');render();return;
- }
- if(ev.target.name==='source_vmid'&&ev.target.closest('#drVMConfigForm')){
-  const form=ev.target.closest('form'),r=state.drVMOptions;
-  const vm=(r?.vms||[]).find(x=>x.vmid===Number(ev.target.value));
-  if(vm&&!state.drVMWizard?.existingId){
-   const used=new Set(r.target_vmids_in_use||[]);
-   let candidate=vm.vmid;
-   while(used.has(candidate)&&candidate<999999999)candidate++;
-   if(!used.has(candidate)){
-    form.elements.namedItem('target_vmid').value=candidate;
-    const status=document.getElementById('praVMIDStatus');
-    if(status)status.textContent='Proposition libre #'+candidate+' (dernier inventaire) — vérification en temps réel disponible';
-   }
-  }
-  return;
- }
- if(ev.target.name==='dr_vm_plan'&&ev.target.closest('#drVMSourceForm')){
-  const form=ev.target.closest('form'),planId=Number(ev.target.value);
-  const src=drVMClusters(planId,'primary'),dst=drVMClusters(planId,'standby');
-  form.elements.namedItem('dr_vm_source_dc').innerHTML=option(src.map(x=>[x.id,x.name]),src[0]?.id);
-  form.elements.namedItem('dr_vm_target_dc').innerHTML=option(dst.map(x=>[x.id,x.name]),dst[0]?.id);
-  return;
- }
-
- if(ev.target.name==='dr_sim_plan'&&ev.target.closest('#drSimulationForm')){
-  const planId=Number(ev.target.value);
-  const sites=(state.drSites||[]).filter(site=>site.plan_id===planId);
-  const form=ev.target.closest('form');
-  const sources=form.elements.namedItem('dr_source'),targets=form.elements.namedItem('dr_target');
-  if(sources&&targets){
-   const options=sites.map(site=>[site.id,site.name+' ('+site.role+')']);
-   sources.innerHTML=option(options,sites.find(s=>s.role==='primary')?.id||sites[0]?.id);
-   targets.innerHTML=option(options,sites.find(s=>s.role==='standby')?.id||sites[1]?.id);
-   sources.value=String(sites.find(s=>s.role==='primary')?.id||sites[0]?.id||'');
-   targets.value=String(sites.find(s=>s.role==='standby')?.id||sites[1]?.id||'');
-  }
- }
  if(ev.target.matches('[data-ssh-filter-group]'))sshRefreshPicker(ev.target.closest('[data-ssh-picker]'));
  if(ev.target.id==='sshInventoryGroupFilter'){state.sshInventoryGroupFilter=ev.target.value;render();}
  if(ev.target.closest('#credentialTestForm')){
