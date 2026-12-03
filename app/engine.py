@@ -3,7 +3,7 @@ import json
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from . import config, db, executor, notifications
+from . import config, db, executor, notifications, dependencies
 
 STOP = threading.Event()
 
@@ -115,7 +115,18 @@ def process(run):
     except Exception as exc:
         status,error = 'failed',f'Erreur moteur: {type(exc).__name__}'
     with db.session() as con:
-        con.execute('UPDATE runs SET status=?,error=?,finished_at=? WHERE id=?', (status,error,db.now(),run['id']))
+        # Atomic finalisation + dependent enqueue: never lose or double
+        # schedule a child after restart or repeated completion callbacks.
+        con.execute("BEGIN IMMEDIATE")
+        changed=con.execute(
+            "UPDATE runs SET status=?,error=?,finished_at=? "
+            "WHERE id=? AND status='running'",
+            (status,error,db.now(),run['id'])
+        )
+        if changed.rowcount:
+            dependencies.enqueue_followups(
+                con,source_run_id=run['id'],source_job_id=run['job_id'],
+                status=status)
     db.audit('engine', 'run.finished', run['id'], status)
     # Notification delivery never changes execution status; surface SMTP errors
     # separately in the run detail and audit trail, without exposing secrets.
