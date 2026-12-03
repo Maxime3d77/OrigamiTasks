@@ -21,7 +21,7 @@ def test_proxmox_discovery_has_every_requested_type_and_sort():
     assert "renderProxmoxDiscoveryResults()" in js
     assert "$$('[data-dc-search]')" in js
     assert "data-action=\"proxmox-discovery-refresh\"" in js
-    assert "data-action=\"assess-dr\"" in js
+    assert "data-action=\\"assess-dr\\"" not in js
 
 
 def test_proxmox_discovery_view_does_not_issue_guest_mutations():
