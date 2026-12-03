@@ -71,11 +71,12 @@ def report(agent_id, body, con):
         return
     revision = body.get("modules_applied_revision")
     statuses = body.get("modules_status")
-    if (type(revision) is not int or revision < 0 or not isinstance(statuses, dict)
-            or any(type(value) is not str or value not in STATUSES for value in statuses.values())):
+    if type(revision) is not int or revision < 0 or not isinstance(statuses, dict):
         raise HTTPException(422, "Statut des modules invalide")
-    # Old agents can report an obsolete PRA status until their rollout completes.
+    # Ignore all obsolete PRA-only heartbeat entries. Validate surviving roles.
     statuses = {k:v for k,v in statuses.items() if k in REPORTED}
+    if any(type(value) is not str or value not in STATUSES for value in statuses.values()):
+        raise HTTPException(422, "Statut des modules invalide")
     current = con.execute(
         "SELECT modules_revision,modules_applied_revision FROM agents WHERE id=?",
         (agent_id,)
