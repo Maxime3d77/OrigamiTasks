@@ -2,7 +2,7 @@
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $ConfigFile = Join-Path $PSScriptRoot 'config.json'
-$Version = '0.3.44'
+$Version = '0.3.45'
 $ModulesFile = Join-Path $PSScriptRoot 'modules.json'
 
 function Read-AgentConfig {
@@ -64,40 +64,26 @@ function Invoke-AgentTask($task) {
 function Save-AgentModules($response, $agentId) {
     $mods=$response.modules
     $revision=$response.modules_revision
-    $policy=$response.pra_policy
-    if ($null -eq $mods -or $null -eq $revision -or $null -eq $policy) { return }
-    if (-not $mods.standard -or $mods.pra -or $mods.proxmox) {
-        # Windows agents are workflow executors only: reject infra/PRA policies.
-        return
-    }
-    foreach ($key in @('replication_enabled','promotion_enabled','fencing_ready','witness_ready')) {
-        if ($policy.$key -ne $false) { return }
-    }
+    if ($null -eq $mods -or $null -eq $revision) { return }
+    if (-not $mods.standard -or $mods.proxmox) { return }
     $obj=@{
         agent_id=$agentId
         revision=[int]$revision
-        modules=@{standard=$true;proxmox=$false;pra=$false}
-        site=$response.site
-        pra_policy=@{
-            replication_enabled=$false
-            promotion_enabled=$false
-            fencing_ready=$false
-            witness_ready=$false
-        }
+        modules=@{standard=$true;proxmox=$false}
     }
     $tmp="$ModulesFile.tmp"
     $obj | ConvertTo-Json -Depth 16 | Set-Content -LiteralPath $tmp -Encoding UTF8
     Move-Item -LiteralPath $tmp -Destination $ModulesFile -Force
 }
 function Get-AgentModuleReport($agentId) {
-    $status=@{standard='ready';proxmox='unsupported';pra='unsupported'}
+    $status=@{standard='ready';proxmox='unsupported'}
     $revision=0
     try {
         if (Test-Path -LiteralPath $ModulesFile -PathType Leaf) {
             $policy=Get-Content -LiteralPath $ModulesFile -Raw -Encoding UTF8 | ConvertFrom-Json
             if ([int]$policy.agent_id -eq $agentId) {
                 $revision=[int]$policy.revision
-                if ($policy.modules.proxmox -eq $true -or $policy.modules.pra -eq $true) { $revision=0 }
+                if ($policy.modules.proxmox -eq $true) { $revision=0 }
             }
         }
     } catch { $revision=0; $status.proxmox='error' }
