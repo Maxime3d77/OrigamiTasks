@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.46-rc1 — Accurate catalog and JSON/CSV tasks
+
+- The task catalog clearly separates working capabilities from planned features across eight families; Proxmox is no longer falsely presented as entirely unavailable.
+- Introduced the native `data` task adapter: limited JSON key/index selection, JSON formatting, CSV-to-JSON, and JSON-to-CSV.
+- Size-limited transformations with no dynamic code evaluation or network access. Outputs chain into later workflow steps.
+- UI, tests and bilingual task reference updated. DR remains out of scope.
+
 ## 0.3.45-rc1 — Orchestrator-only
 
 - Removed the protected-VM interface, DR APIs, live QMP/LVM replication, automated DR scheduling and laboratory recovery features.
