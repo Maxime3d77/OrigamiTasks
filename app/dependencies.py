@@ -24,7 +24,7 @@ def settings(schedule):
     status = schedule.get("on_status")
     if type(source) is not int or source < 1:
         raise DependencyError("Sélectionner un workflow source valide")
-    if status not in RESULTS:
+    if type(status) is not str or status not in RESULTS:
         raise DependencyError("Choisir le résultat attendu : réussite ou échec")
     return source, status
 
