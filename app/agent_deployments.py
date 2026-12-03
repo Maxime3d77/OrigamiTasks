@@ -89,13 +89,12 @@ def queue(payload, actor):
     cluster_id=payload.get("proxmox_datacenter_id")
     cluster_group=payload.get("proxmox_group_id")
     enable_proxmox=payload.get("enable_proxmox",False)
-    enable_pra=payload.get("enable_pra",False)
-    if type(enable_proxmox) is not bool or type(enable_pra) is not bool:
-        raise DeploymentError("Options des modules agents invalides")
-    if enable_pra and not enable_proxmox:
-        raise DeploymentError("Le rôle PRA nécessite le rôle Proxmox")
-    if cluster_id is None and (enable_proxmox or enable_pra):
-        raise DeploymentError("Les rôles de site nécessitent un cluster Proxmox lié")
+    if "enable_pra" in payload:
+        raise DeploymentError("Rôle PRA retiré : paramètre non autorisé")
+    if type(enable_proxmox) is not bool:
+        raise DeploymentError("Option Proxmox invalide")
+    if cluster_id is None and enable_proxmox:
+        raise DeploymentError("Le rôle Proxmox nécessite un cluster lié")
     if cluster_id is not None or cluster_group is not None:
         if (type(cluster_id) is not int or type(cluster_group) is not int or
                 platform != "linux" or any(sid is None for _host,_port,sid in targets)):
@@ -107,14 +106,6 @@ def queue(payload, actor):
             ).fetchone()
             if not mapping:
                 raise DeploymentError("Groupe SSH non lié à ce cluster Proxmox")
-            if enable_proxmox or enable_pra:
-                site=con.execute(
-                    "SELECT s.role FROM dr_site_datacenters l "
-                    "JOIN dr_sites s ON s.id=l.site_id WHERE l.datacenter_id=?",
-                    (cluster_id,)
-                ).fetchone()
-                if not site or (enable_pra and site["role"] not in ("primary","standby")):
-                    raise DeploymentError("Associer un site PRA valide avant d'activer ces modules")
             for host,ssh_port,sid in targets:
                 row=con.execute(
                     "SELECT 1 FROM proxmox_ssh_nodes n "
@@ -137,10 +128,10 @@ def queue(payload, actor):
     with db.session() as con:
         batch_id = con.execute(
             "INSERT INTO agent_deploy_batches(actor,platform,agent_group,total,status,created_at,"
-            "proxmox_datacenter_id,proxmox_group_id,enable_proxmox,enable_pra) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?)",
+            "proxmox_datacenter_id,proxmox_group_id,enable_proxmox) "
+            "VALUES (?,?,?,?,?,?,?,?,?)",
             (actor, platform, group_name, len(targets), 'queued', db.now(),
-             cluster_id,cluster_group,int(enable_proxmox),int(enable_pra))
+             cluster_id,cluster_group,int(enable_proxmox))
         ).lastrowid
         for host,port,sid in targets:
             con.execute(
@@ -154,12 +145,8 @@ def queue(payload, actor):
 def list_batches():
     with db.session() as con:
         groups = [dict(x) for x in con.execute(
-            "SELECT b.*, p.name AS dr_plan_name, s.name AS dr_site_name, "
-            "dc.name AS datacenter_name FROM agent_deploy_batches b "
+            "SELECT b.*, dc.name AS datacenter_name FROM agent_deploy_batches b "
             "LEFT JOIN datacenters dc ON dc.id=b.proxmox_datacenter_id "
-            "LEFT JOIN dr_site_datacenters link ON link.datacenter_id=dc.id "
-            "LEFT JOIN dr_sites s ON s.id=link.site_id "
-            "LEFT JOIN dr_plans p ON p.id=s.plan_id "
             "ORDER BY b.id DESC LIMIT 25")]
         targets = [dict(x) for x in con.execute(
             "SELECT id,batch_id,host,port,status,agent_id,error,started_at,finished_at "
@@ -201,7 +188,7 @@ def process_one():
         item = con.execute(
             "SELECT t.id,t.batch_id,t.host,t.port,t.server_id,t.credential_id,"
             "b.platform,b.agent_group,b.proxmox_datacenter_id,b.proxmox_group_id,"
-            "b.enable_proxmox,b.enable_pra,b.actor "
+            "b.enable_proxmox,b.actor "
             "FROM agent_deploy_targets t "
             "JOIN agent_deploy_batches b ON b.id=t.batch_id "
             "WHERE t.status='queued' AND (? OR b.proxmox_datacenter_id IS NOT NULL) "
@@ -251,17 +238,6 @@ def process_one():
             if trusted['added']:
                 db.audit(target['actor'],'ssh.host-key.first-use',target['host'],
                          'TOFU : clé publique serveur enregistrée pour déploiement cluster')
-            # A site deleted after approval blocks module-related rollout
-            # BEFORE the privileged SSH installation.
-            if target["enable_proxmox"] or target["enable_pra"]:
-                with db.session() as con:
-                    site=con.execute(
-                        "SELECT s.role FROM dr_site_datacenters l JOIN dr_sites s "
-                        "ON s.id=l.site_id WHERE l.datacenter_id=?",
-                        (target["proxmox_datacenter_id"],)
-                    ).fetchone()
-                if not site or (target["enable_pra"] and site["role"] not in ("primary","standby")):
-                    raise DeploymentError("Site PRA devenu invalide avant installation")
             cluster_authorized=True
         deployment={
             'name': target['host'],
@@ -275,28 +251,14 @@ def process_one():
         # Preserve the legacy installer call shape for existing bulk workflows.
         result=(agents.deploy(deployment,cluster_authorized=True) if cluster_authorized
                 else agents.deploy(deployment))
-        if cluster_authorized:
+        if cluster_authorized and target["enable_proxmox"]:
             with db.session() as con:
-                site=con.execute(
-                    "SELECT site_id FROM dr_site_datacenters WHERE datacenter_id=?",
-                    (target['proxmox_datacenter_id'],)
-                ).fetchone()
-                if site:
-                    con.execute(
-                        "INSERT OR IGNORE INTO dr_site_agents(site_id,agent_id) VALUES(?,?)",
-                        (site['site_id'],result['id'])
-                    )
-                    if target["enable_proxmox"] or target["enable_pra"]:
-                        # The first authenticated poll (possibly after enrollment)
-                        # receives the desired safe roles automatically.
-                        roles={"standard":True,
-                               "proxmox":bool(target["enable_proxmox"]),
-                               "pra":bool(target["enable_pra"])}
-                        con.execute(
-                            "UPDATE agents SET modules_json=?,modules_revision=modules_revision+1 "
-                            "WHERE id=? AND modules_revision=1 AND revoked=0",
-                            (json.dumps(roles,separators=(',',':'),sort_keys=True),result['id'])
-                        )
+                roles={"standard":True,"proxmox":True}
+                con.execute(
+                    "UPDATE agents SET modules_json=?,modules_revision=modules_revision+1 "
+                    "WHERE id=? AND modules_revision=1 AND revoked=0",
+                    (json.dumps(roles,separators=(',',':'),sort_keys=True),result['id'])
+                )
     except Exception as exc:
         # Never reveal exception strings from SSH, SFTP or remote stderr:
         # they can contain credentials or attacker-controlled text.
