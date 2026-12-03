@@ -18,7 +18,6 @@ The browser API lives under `/api`. Interactive sessions use `origami_session` a
 | POST | `/api/credentials` | Store encrypted secret | Admin |
 | GET/POST | `/api/datacenters` | List/register Proxmox endpoints | Admin |
 | GET | `/api/datacenters/{id}/discover` | Read Proxmox cluster inventory | Admin |
-| GET | `/api/datacenters/{id}/vms/{vmid}/dr-assessment` | Read-only VM storage assessment | Admin |
 | POST | `/api/updates/request` | Request Git check/apply | Admin |
 
 Client API errors are JSON with `detail`. Audit-sensitive mutation requests should retain change-ticket and workflow context outside the application where necessary. The API is not yet a stable versioned public contract: backwards-compatible API guarantees begin at v1.0.
