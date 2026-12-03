@@ -252,17 +252,39 @@ function sshServerForm(serverId=null){
 }
 
 function users(){return title('Utilisateurs & permissions','Identités LDAP et groupes affectés aux autorisations des workflows.')+`<div class="panel"><div class="panel-title"><h2>Comptes connectés</h2><span class="hint">Les rôles sont attribués à la connexion LDAP</span></div><div id="userTable">Chargement...</div></div><div class="notice">Groupes par workflow : <b>Lecture</b>, <b>Exécution</b>, <b>Modification</b>. Un utilisateur non membre d'un groupe explicitement autorisé n'accède pas au workflow. Les administrateurs disposent de tous les droits. Les groupes et rôles LDAP sont configurés dans .env.</div>`}
+/* Partial coverage; distinguish working features from missing ones. */
 const plannedCatalog=[
- ['Déclencheurs','Fichier créé/modifié, email reçu, trap SNMP, seuil Zabbix, événement Windows, dépendance entre jobs'],
- ['Logique','Boucles, parallélisme, approbation humaine, sous-workflows, rollback, verrous de concurrence'],
- ['Data','PostgreSQL, MySQL, SQL Server, Oracle, CSV, JSONPath, XML/XSLT, Excel, PDF'],
- ['Fichiers & Cloud','SCP, rsync, SMB, WebDAV, S3, SharePoint, Azure Blob, compression, PGP'],
- ['Communication','IMAP/POP3, email HTML, pièces jointes, Teams, Slack, Telegram, Matrix E2EE'],
- ['Infrastructure','Zabbix, NetBox, GLPI, Redmine, Pure Storage, PBS, PDM, Docker, Kubernetes'],
- ['Proxmox','Inventaire et opérations Proxmox depuis les workflows'],
- ['Enterprise','SSO Keycloak/OIDC, RBAC ressource, HA, plugin SDK, mises à jour signées des agents']
+ ['Déclencheurs','Manuel, webhook HTTP authentifié, CRON, date unique et intervalle.','Fichier créé/modifié, e-mail entrant, trap SNMP, seuil Zabbix, événement Windows, dépendances entre jobs.'],
+ ['Logique','Conditions, branches réussite/échec, reprises, variables, transitions entre étapes.','Sous-workflows, approbation humaine, parallèle, rollback, verrous de concurrence.'],
+ ['Données','Sélection et formatage JSON, conversion CSV ↔ JSON, variables de workflow.','PostgreSQL, MySQL, SQL Server, Oracle, JSONPath avancé, XML/XSLT, Excel et PDF.'],
+ ['Fichiers & Cloud','Fichiers locaux confinés, SFTP, FTPS, pièces jointes SMTP.','SCP, rsync, SMB, WebDAV, S3, SharePoint, Azure Blob, compression et PGP.'],
+ ['Communication','SMTP texte/HTML avec pièces jointes, Matrix non chiffré, HTTP/REST.','IMAP/POP3, Teams, Slack, Telegram et Matrix E2EE.'],
+ ['Infrastructure','Agents Linux/Windows, SSH, Ansible, LDAP/AD et connexion Proxmox.','Intégrations spécifiques Zabbix, NetBox, GLPI, Redmine, Pure Storage, PBS, Docker et Kubernetes.'],
+ ['Proxmox','Découverte des clusters/nœuds/VM, inventaire et start/shutdown/reboot explicitement autorisés.','Étendre les tâches d’administration Proxmox (snapshots, sauvegardes, autres opérations API). Aucun PRA.'],
+ ['Enterprise','Coffre chiffré, permissions et groupes LDAP/AD, audit et contrôle des accès.','SSO Keycloak/OIDC, RBAC par ressource, haute disponibilité, SDK de plugins et mises à jour signées.']
 ];
-function catalog(){const entries=state.catalog.available||[];const groups=[...new Set(entries.map(x=>x.category))];return title('Catalogue des tâches','Toutes les actions disponibles comme blocs de workflow, et les familles planifiées.')+`<div class="tool-row"><input id="catalogSearch" placeholder="Rechercher un bloc ou une famille de tâches..." style="flex:1;min-width:200px"/><span class="chip tag">${entries.length} blocs actifs</span></div>${groups.map(group=>`<div class="panel" style="margin-top:18px"><div class="panel-title"><h2>${e(group)}</h2><span class="status success">Intégré</span></div><div class="workflow-grid">${entries.filter(x=>x.category===group).map(item=>`<div class="job-card catalog-search-item" data-search="${e((item.name+' '+item.category+' '+item.type).toLowerCase())}"><h3>${e(item.name)}</h3><div class="muted tinytext">${e(item.type)}</div><div class="actions"><button class="btn tiny" data-action="create">＋ Créer un workflow</button></div></div>`).join('')}</div></div>`).join('')}<div class="panel" style="margin-top:18px"><div class="panel-title"><h2>Connecteurs et fonctionnalités prévues</h2><span class="chip folder">Roadmap</span></div><div class="workflow-grid">${plannedCatalog.map(([name,description])=>`<div class="job-card catalog-search-item" data-search="${e((name+' '+description).toLowerCase())}"><h3>${e(name)}</h3><p>${e(description)}</p><span class="chip folder">À développer</span></div>`).join('')}</div><p class="hint">Inventaire complet dans docs/FEATURE-CATALOG.md sur GitHub. « À développer » ne signifie pas que l’exécution est déjà disponible.</p></div>`}
+function catalog(){
+ const entries=state.catalog.available||[],groups=[...new Set(entries.map(x=>x.category))];
+ return title('Catalogue des tâches','Adaptateurs disponibles et fonctionnalités supplémentaires restant à développer.')
+  +'<div class="tool-row"><input id="catalogSearch" placeholder="Rechercher une tâche ou une fonctionnalité…" style="flex:1;min-width:200px"/>'
+  +'<span class="chip tag">'+entries.length+' blocs disponibles</span></div>'
+  +groups.map(group=>'<div class="panel" style="margin-top:18px"><div class="panel-title"><h2>'+e(group)+'</h2>'
+    +'<span class="status success">Disponible</span></div><div class="workflow-grid">'
+    +entries.filter(x=>x.category===group).map(item=>'<div class="job-card catalog-search-item" data-search="'
+      +e((item.name+' '+item.category+' '+item.type).toLowerCase())+'"><h3>'+e(item.name)+'</h3>'
+      +'<div class="muted tinytext">'+e(item.type)+'</div><div class="actions">'
+      +'<button class="btn tiny" data-action="create">＋ Créer un workflow</button></div></div>').join('')
+    +'</div></div>').join('')
+  +'<div class="panel" style="margin-top:18px"><div class="panel-title"><h2>Couverture fonctionnelle et évolutions</h2>'
+  +'<span class="chip folder">Roadmap</span></div><div class="workflow-grid">'
+  +plannedCatalog.map(([name,available,remaining])=>'<div class="job-card catalog-search-item" data-search="'
+    +e((name+' '+available+' '+remaining).toLowerCase())+'"><h3>'+e(name)+'</h3>'
+    +'<p><strong>Déjà disponible :</strong> '+e(available)+'</p>'
+    +'<p><strong>Reste à développer :</strong> '+e(remaining)+'</p>'
+    +'<small class="hint">Couverture partielle · tous les connecteurs ne sont pas intégrés</small></div>').join('')
+  +'</div><p class="hint">Seuls les blocs de la section « Disponible » sont exécutables. '
+  +'Référence : docs/FEATURE-CATALOG.md sur GitHub.</p></div>';
+}
 
 function agentConnectionSettingsPanel(){
  const settings=state.agentSettings||{};
@@ -746,8 +768,8 @@ async function webhookManager(id){const job=state.jobs.find(j=>j.id===id);try{co
 async function rotateWebhook(id){if(!confirm('Le jeton précédent cessera de fonctionner. Continuer ?'))return;try{const r=await api('/jobs/'+id+'/webhook','POST');modal('Jeton webhook — copier maintenant',`<div class="notice">Ce jeton ne sera <b>plus jamais affiché</b>. Enregistrez-le dans votre coffre-fort.</div><div class="field"><span>URL</span><input readonly value="${e(location.origin+r.path)}"></div><div class="field"><span>Jeton</span><textarea readonly>${e(r.token)}</textarea></div><div class="hint">Exemple : curl -X POST -H 'X-Origami-Webhook-Token: &lt;token&gt;' -H 'Content-Type: application/json' -d '{"ticket_id":"123"}' …</div>`,`<button class="btn primary" data-action="modal-close">J’ai sauvegardé le jeton</button>`)}catch(ex){toast(ex.message,false)}}
 async function disableWebhook(id){if(!confirm('Révoquer immédiatement ce webhook ?'))return;try{await api('/jobs/'+id+'/webhook','DELETE');toast('Webhook désactivé');closeModal()}catch(ex){toast(ex.message,false)}}
 function newCredential(){modal('Créer un identifiant sécurisé',`<form id="credentialForm"><div class="form-grid"><div class="field"><span>Nom interne</span><input name="name" required placeholder="SMTP • Production"></div><div class="field"><span>Type</span><select name="kind"><option value="ssh">SSH / SFTP</option><option value="smtp">SMTP</option><option value="ftp">FTP / FTPS</option><option value="api">API / Token</option><option value="generic">Générique</option></select></div><div class="field"><span>Utilisateur</span><input name="username" autocomplete="off"></div><div class="field"><span>Mot de passe</span><input name="password" type="password" autocomplete="new-password"></div><div class="field full"><span>Token d'API</span><input name="token" type="password" autocomplete="new-password"></div><div class="field full"><span>Clé privée SSH (facultative)</span><textarea name="private_key" rows="3" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea></div><div class="field full"><span>Passphrase clé SSH</span><input name="passphrase" type="password"></div></div><div class="notice">Les champs non vides sont chiffrés avec la clé locale. Ils ne seront plus affichables après sauvegarde.</div><button type="submit" class="btn primary wide" style="margin-top:15px">Chiffrer et enregistrer ↗</button></form>`)}
-const kinds=['agent','directory','shell','powershell','ssh','ansible','matrix','proxmox','sftp','ftp','file','http','email','delay','set_variable'];
-const kindLabel={agent:'Agent Linux / Windows',directory:'LDAP / Active Directory',shell:'Shell Linux',powershell:'PowerShell local',ssh:'SSH / PowerShell distant',ansible:'Ansible Playbook',matrix:'Message Matrix',proxmox:'Proxmox VE',sftp:'Transfert SFTP',ftp:'Transfert FTP/FTPS',file:'Fichiers / Dossiers',http:'Requête HTTP',email:'Envoyer un email',delay:'Pause / attente',set_variable:'Définir une variable'};
+const kinds=['agent','directory','shell','powershell','ssh','ansible','matrix','proxmox','data','sftp','ftp','file','http','email','delay','set_variable'];
+const kindLabel={agent:'Agent Linux / Windows',directory:'LDAP / Active Directory',shell:'Shell Linux',powershell:'PowerShell local',ssh:'SSH / PowerShell distant',ansible:'Ansible Playbook',matrix:'Message Matrix',proxmox:'Proxmox VE',data:'JSON / CSV',sftp:'Transfert SFTP',ftp:'Transfert FTP/FTPS',file:'Fichiers / Dossiers',http:'Requête HTTP',email:'Envoyer un email',delay:'Pause / attente',set_variable:'Définir une variable'};
 const FIELDS={
  agent:[['agent_id','Agent enregistré','agent'],['action','Action','select:inventory|script|processes|disk|service_status|service_start|service_stop|service_restart'],['script','Bash (Linux) ou PowerShell (Windows)','textarea'],['service','Nom du service','text'],['timeout','Timeout en secondes','number'],['approved','Confirmer action sur service','checkbox']],
  directory:[['action','Opération LDAP/AD','select:search|get_user|create_user|modify_user|group_add|group_remove|enable_user|disable_user|unlock_user|reset_password'],['uri','Serveur LDAP (facultatif si configuré en administration)','text'],['starttls','Utiliser STARTTLS','checkbox'],['base_dn','Base DN autorisée','text'],['target_dn','DN de compte ciblé','text'],['group_dn','DN de groupe ciblé','text'],['lookup_attribute','Rechercher par','select:sAMAccountName|uid|cn|mail|userPrincipalName'],['lookup_value','Valeur exacte recherchée','text'],['read_attributes','Attributs affichés (virgules)','text'],['attributes','Attributs JSON (création/modification)','textarea'],['member_attribute','Attribut de groupe','select:member|uniqueMember'],['credential_id','Compte LDAP du coffre (facultatif avec Administration / LDAP)','credential'],['password_credential_id','Secret nouveau mot de passe (reset)','credential'],['approved','Confirmer écriture annuaire','checkbox']],
@@ -755,6 +777,7 @@ const FIELDS={
  matrix:[['homeserver','Homeserver HTTPS','text'],['room_id','Room ID Matrix (!...:serveur)','text'],['message','Message (variables possibles)','textarea'],['credential_id','Token bot Matrix','credential']],
  ansible:[['ssh_server_id','Serveur SSH du runner (inventaire)','ssh-target'],['host','Runner Ansible SSH (ancienne configuration)','text'],['port','Port SSH','number'],['playbook','Playbook dans /opt/origamitasks/ansible/playbooks','text'],['inventory','Inventaire dans /opt/origamitasks/ansible/inventories','text'],['limit','Limite de groupes / hôtes','text'],['extra_vars','Variables JSON','textarea'],['check','Mode --check','checkbox'],['credential_id','Identifiant SSH du runner','credential']],
  proxmox:[['datacenter_id','Datacenter déclaré','datacenter'],['action','Opération','select:inventory|start|shutdown|reboot'],['node','Nœud cible (actions uniquement)','text'],['vmid','VMID (actions uniquement)','number'],['approved','Autoriser explicitement cette action','checkbox']],
+  data:[['action','Opération Data','select:json_select|json_pretty|csv_to_json|json_to_csv'],['input','Texte JSON/CSV ou {{ steps.ID.output }}','textarea'],['path','Chemin JSON simple (ex. items.0.name)','text'],['delimiter','Séparateur CSV','select:comma|semicolon|tab']],
 
  shell:[['script','Script bash','textarea'],['timeout','Timeout (s)','number'],['credential_id','Identifiant','credential']],
  powershell:[['script','Script PowerShell','textarea'],['timeout','Timeout (s)','number'],['credential_id','Identifiant','credential']],
