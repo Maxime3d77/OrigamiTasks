@@ -1,26 +1,24 @@
 # Feature coverage and roadmap
 
-**Do not confuse the catalogue with implementation.** VisualCron has extensive native actions and triggers; our implementation is currently an early pre-production subset. The [detailed original feature inventory](https://github.com/Maxime3d77/OrigamiTasks/blob/main/docs/FEATURE-CATALOG.md) tracks VisualCron categories and additional infrastructure-specific modules.
+**OrigamiTasks v0.3.46-rc1 is a workflow scheduler**, not a comprehensive clone of all VisualCron connectors. The Task Catalogue distinguishes runnable adapters from future enhancements. Proxmox disaster recovery is no longer in scope.
 
-| Capability | v0.2 status | Next milestone |
+| Family | Available | Main missing capabilities |
 |---|---|---|
-| Job editing, search, tags, folders, manual run, cron, webhook | Implemented | Time windows and event triggers |
-| Success/failure flow, conditions, retries, variable templates, audit | Implemented (sequential graph) | DAG parallelism, approvals, revisioning |
-| SSH/Windows PowerShell, confined file operations, SFTP/FTPS, HTTP, SMTP HTML/attachments | Implemented; integration tests outstanding | More native task categories |
-| Matrix plain messages | Implemented | Threads/attachments/E2EE/approvals |
-| Ansible over dedicated SSH runner | Implemented | Isolated Ansible Runner worker + structured events |
-| Windows/Linux native agents | **Not implemented** | Enrollment, mTLS, durable leases, OS tasks |
-| Full VisualCron feature parity | **Not implemented** | Multi-release roadmap |
+| Triggers | Manual, webhook, cron, once, interval | File changes, incoming mail, SNMP, Zabbix, Windows events, dependencies |
+| Logic | Branches, conditions, retries, variables | Approvals, subflows, parallelism, rollback, locking |
+| Data | Basic JSON extraction/formatting and CSV ↔ JSON | Native SQL, advanced JSONPath, XML/XSLT, Excel, PDF |
+| File / Cloud | Confined local files, SFTP, FTPS, SMTP attachments | rsync, SMB, WebDAV, S3, Azure Blob, SharePoint, archive and PGP |
+| Messaging | SMTP plain/HTML, Matrix plaintext, HTTP | IMAP/POP3, Teams, Slack, Telegram, Matrix E2EE |
+| Infrastructure | SSH, Ansible, Linux/Windows agents, LDAP/AD, Proxmox | Zabbix, NetBox, GLPI, Redmine, Pure Storage, Docker/Kubernetes |
+| Proxmox | Inventory, approved VM power actions, discovery, cluster agent deployment | Additional explicit administrative task actions (no DR) |
+| Enterprise | Encrypted vault, workflow ACL, LDAP groups, audit | Keycloak OIDC, resource RBAC, high availability, plugin SDK, signatures |
 
-## Proposed releases
+## Suggested priority
 
-- **v0.3**: expanded task catalogue, templated email and richer integrations, per-credential permissions and documentation tests.
-- **v0.4**: native cross-platform agents with authenticated enrollment; isolated execution; approval and workflow versioning.
-- **v0.5**: Proxmox/PDM migration planning and monitored operations; PBS backup/sync/restore tasks.
-- **v1.0**: operational hardening, HA design, thorough integration/security tests, stable public APIs.
+**P1 — reliable scheduler:** dependency-based triggers, concurrency locks, safe approvals, cancellations and execution tracking. These foundations take precedence over distributed parallel DAGs.
 
-Implementations must ship with a bilingual change to these docs, tests, and a changelog entry.
+**P2 — native adapters and events:** SQL connectors using managed credentials, richer structured data, incoming mail, file watchers, Zabbix/GLPI/Redmine, compression and additional transfer protocols.
 
-## Experimental v0.3 implementations
+**P3 — extended platform:** cloud integrations, OIDC SSO, additional connectors, high-availability architecture and an extensible plugin catalog.
 
-The `agent` and `directory` blocks are now preview implementations with targeted SSH installation and common LDAP/AD actions. Signed native agents, mTLS, GPO deployments, OS event triggers and parallel DAGs remain planned.
+Priorities describe a development order, not delivered capabilities. All changes require tests, EN/FR documentation and controlled rollout. Linux and Windows agents already exist; native OS event triggers and mTLS are still planned.
