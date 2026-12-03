@@ -4,7 +4,6 @@
 
 Under **Proxmox servers and clusters → Discover nodes/VMs**, use free-text search (name, VMID, node, status, resource ID, storage), filter **All / Nodes / VMs / LXC / Storage**, sort by **Name / Type / VMID / Node / Status** in ascending or descending order, and browse **100 results per page**. Counts and an **API refresh** are provided; the existing QEMU **Assess DR** action remains available. This feature is **read-only**.
 
-The proposed SD→AU managed DR agents, powered-off **REP_** standbys, independent witness, fencing and explicit failback are specified in **docs/ARCHITECTURE-PRA-INTERSITES.md**. This is a design document, not an active automatic failover engine. Lost pings or unavailable agents cannot independently authorize a standby start.
 
 ### Self-signed Proxmox HTTPS: per-server TLS verification exception (0.3.12)
 
