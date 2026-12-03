@@ -117,124 +117,6 @@ CREATE TABLE IF NOT EXISTS proxmox_ssh_nodes (
  PRIMARY KEY(datacenter_id,server_id),
  UNIQUE(datacenter_id,node_name)
 );
-CREATE TABLE IF NOT EXISTS dr_plans (
- id INTEGER PRIMARY KEY,
- name TEXT NOT NULL COLLATE NOCASE UNIQUE,
- description TEXT NOT NULL DEFAULT '',
- created_at TEXT NOT NULL,
- updated_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS dr_sites (
- id INTEGER PRIMARY KEY,
- plan_id INTEGER REFERENCES dr_plans(id) ON DELETE RESTRICT,
- name TEXT NOT NULL UNIQUE COLLATE NOCASE,
- role TEXT NOT NULL CHECK(role IN ('primary','standby','other')),
- storage_profile TEXT NOT NULL DEFAULT 'auto',
- created_at TEXT NOT NULL, updated_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS dr_site_datacenters (
- site_id INTEGER NOT NULL REFERENCES dr_sites(id) ON DELETE CASCADE,
- datacenter_id INTEGER NOT NULL UNIQUE REFERENCES datacenters(id) ON DELETE CASCADE,
- PRIMARY KEY(site_id,datacenter_id)
-);
-CREATE TABLE IF NOT EXISTS dr_site_agents (
- site_id INTEGER NOT NULL REFERENCES dr_sites(id) ON DELETE CASCADE,
- agent_id INTEGER NOT NULL UNIQUE REFERENCES agents(id) ON DELETE CASCADE,
- PRIMARY KEY(site_id,agent_id)
-);
-CREATE TABLE IF NOT EXISTS dr_simulations (
- id INTEGER PRIMARY KEY, source_site_id INTEGER REFERENCES dr_sites(id) ON DELETE SET NULL,
- target_site_id INTEGER REFERENCES dr_sites(id) ON DELETE SET NULL,
- scenario TEXT NOT NULL, outcome TEXT NOT NULL,
- result_json TEXT NOT NULL, actor TEXT NOT NULL, created_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS dr_protected_vms (
- id INTEGER PRIMARY KEY,
- plan_id INTEGER NOT NULL REFERENCES dr_plans(id) ON DELETE RESTRICT,
- source_site_id INTEGER NOT NULL REFERENCES dr_sites(id) ON DELETE RESTRICT,
- target_site_id INTEGER NOT NULL REFERENCES dr_sites(id) ON DELETE RESTRICT,
- source_dc_id INTEGER NOT NULL REFERENCES datacenters(id) ON DELETE RESTRICT,
- target_dc_id INTEGER NOT NULL REFERENCES datacenters(id) ON DELETE RESTRICT,
- source_vmid INTEGER NOT NULL,
- source_name TEXT NOT NULL,
- source_node TEXT NOT NULL,
- target_vmid INTEGER NOT NULL,
- target_node TEXT NOT NULL,
- target_storage TEXT NOT NULL,
- replica_name TEXT NOT NULL,
- source_storage TEXT NOT NULL DEFAULT '',
- engine TEXT NOT NULL DEFAULT 'planning_only',
- interval_minutes INTEGER NOT NULL DEFAULT 60,
- state TEXT NOT NULL DEFAULT 'planned' CHECK(state IN ('planned','paused')),
- last_check_at TEXT,
- last_check_json TEXT NOT NULL DEFAULT '{}',
- created_by TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,
- UNIQUE(source_dc_id,source_vmid),
- UNIQUE(target_dc_id,target_vmid),
- CHECK(source_site_id<>target_site_id),
- CHECK(source_dc_id<>target_dc_id)
-);
-CREATE INDEX IF NOT EXISTS idx_dr_protected_vms_plan ON dr_protected_vms(plan_id);
-CREATE TABLE IF NOT EXISTS dr_vm_tests (
- id INTEGER PRIMARY KEY,
- protected_vm_id INTEGER NOT NULL REFERENCES dr_protected_vms(id) ON DELETE CASCADE,
- scenario TEXT NOT NULL,
- outcome TEXT NOT NULL,
- report_json TEXT NOT NULL,
- actor TEXT NOT NULL,
- created_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_dr_vm_tests_vm ON dr_vm_tests(protected_vm_id,id);
-CREATE TABLE IF NOT EXISTS pra_pbs_backups (
- id INTEGER PRIMARY KEY,
- protected_vm_id INTEGER NOT NULL REFERENCES dr_protected_vms(id) ON DELETE CASCADE,
- storage TEXT NOT NULL, node TEXT NOT NULL,
- status TEXT NOT NULL CHECK(status IN ('starting','submitted','running','uncertain','completed','failed')),
- upid TEXT,actor TEXT NOT NULL,created_at TEXT NOT NULL,finished_at TEXT
-);
-CREATE INDEX IF NOT EXISTS idx_pra_pbs_backup_vm ON pra_pbs_backups(protected_vm_id,id);
-CREATE TABLE IF NOT EXISTS pra_live_runs (
- id INTEGER PRIMARY KEY,
- protected_vm_id INTEGER NOT NULL REFERENCES dr_protected_vms(id) ON DELETE CASCADE,
- status TEXT NOT NULL CHECK(status IN ('queued','running','completed','failed','uncertain')),
- mode TEXT NOT NULL DEFAULT '',
- checkpoint_token TEXT,
- point_at TEXT,
- details TEXT NOT NULL DEFAULT '',
- actor TEXT NOT NULL,
- created_at TEXT NOT NULL,
- started_at TEXT,
- finished_at TEXT,
- verification_level TEXT NOT NULL DEFAULT 'unverified'
-);
-CREATE INDEX IF NOT EXISTS idx_pra_live_runs_vm ON pra_live_runs(protected_vm_id,id DESC);
-
-CREATE TABLE IF NOT EXISTS pra_lvm_lab_runs (
-  id INTEGER PRIMARY KEY,
-  protected_vm_id INTEGER NOT NULL REFERENCES dr_protected_vms(id) ON DELETE CASCADE,
-  status TEXT NOT NULL CHECK(status IN ('queued','running','completed','failed','uncertain')),
-  mode TEXT NOT NULL CHECK(mode IN ('full','incremental','restore')),
-  test_vmid INTEGER,
-  actor TEXT NOT NULL,
-  created_at TEXT NOT NULL,
-  started_at TEXT,
-  finished_at TEXT,
-  details TEXT NOT NULL DEFAULT '',
-  result_json TEXT NOT NULL DEFAULT '{}',
-  point_at TEXT,
-  checkpoint_token TEXT,
-  source_vmid INTEGER NOT NULL,
-  target_vmid INTEGER NOT NULL,
-  target_storage TEXT NOT NULL,
-  source_dc_id INTEGER NOT NULL,
-  target_dc_id INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_pra_lvm_lab_runs_vm ON pra_lvm_lab_runs(protected_vm_id,id DESC);
-CREATE UNIQUE INDEX IF NOT EXISTS uq_pra_lvm_lab_unresolved
-  ON pra_lvm_lab_runs(protected_vm_id) WHERE status IN ('queued','running','uncertain');
-
-
-
 CREATE TABLE IF NOT EXISTS runs (
  id INTEGER PRIMARY KEY, job_id INTEGER REFERENCES jobs(id) ON DELETE SET NULL,
  job_name TEXT NOT NULL, steps_snapshot TEXT NOT NULL, variables_json TEXT NOT NULL DEFAULT '{}',
@@ -265,7 +147,7 @@ CREATE TABLE IF NOT EXISTS agents (
  token_hash TEXT, enrolled INTEGER NOT NULL DEFAULT 0,
  revoked INTEGER NOT NULL DEFAULT 0, last_seen TEXT,
  cpu_percent REAL, memory_mb REAL, uninstalled_at TEXT, installed_controller_url TEXT,
- modules_json TEXT NOT NULL DEFAULT '{"standard":true,"proxmox":false,"pra":false}',
+ modules_json TEXT NOT NULL DEFAULT '{"standard":true,"proxmox":false}',
  modules_revision INTEGER NOT NULL DEFAULT 1,
  modules_applied_revision INTEGER NOT NULL DEFAULT 0,
  modules_reported_json TEXT NOT NULL DEFAULT '{}',
@@ -326,7 +208,6 @@ def initialize():
             ("datacenters", "skip_tls_verification", "INTEGER NOT NULL DEFAULT 0"),
             ("agents", "cpu_percent", "REAL"),
             ("agents", "memory_mb", "REAL"),
-            ("dr_sites", "plan_id", "INTEGER REFERENCES dr_plans(id) ON DELETE RESTRICT"),
             ("agents", "uninstalled_at", "TEXT"),
             ("agents", "installed_controller_url", "TEXT"),
             ("agents", "modules_json", "TEXT NOT NULL DEFAULT '{\"standard\":true,\"proxmox\":false,\"pra\":false}'"),
@@ -336,11 +217,6 @@ def initialize():
             ("agent_deploy_batches", "proxmox_datacenter_id", "INTEGER"),
             ("agent_deploy_batches", "proxmox_group_id", "INTEGER"),
             ("agent_deploy_batches", "enable_proxmox", "INTEGER NOT NULL DEFAULT 0"),
-            ("agent_deploy_batches", "enable_pra", "INTEGER NOT NULL DEFAULT 0"),
-            ("pra_live_runs", "point_at", "TEXT"),
-            ("pra_live_runs", "verification_level", "TEXT NOT NULL DEFAULT 'unverified'"),
-            ("dr_protected_vms", "protection_note", "TEXT NOT NULL DEFAULT ''"),
-            ("dr_protected_vms", "reference", "TEXT NOT NULL DEFAULT ''"),
         ):
             existing = {row["name"] for row in con.execute("PRAGMA table_info("+table+")")}
             if column not in existing:
