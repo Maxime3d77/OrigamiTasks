@@ -261,7 +261,9 @@ def agent_report(payload:dict[str,Any],request:Request):
     return agents.report(agents.authenticate(request),payload)
 
 
-VALID_TYPES = {'shell','powershell','ssh','sftp','ftp','email','http','delay','set_variable','matrix','ansible','proxmox','file','agent','directory'}
+from . import data_tasks
+
+VALID_TYPES = {'shell','powershell','ssh','sftp','ftp','email','http','delay','set_variable','matrix','ansible','proxmox','file','agent','directory','data'}
 
 
 def validate_job(payload):
@@ -283,6 +285,11 @@ def validate_job(payload):
             raise HTTPException(422,'Type d’étape inconnu')
         if not isinstance(step.get('config'),dict) or len(json.dumps(step['config']))>50_000:
             raise HTTPException(422,'Configuration d’étape invalide')
+        if step.get('type') == 'data':
+            try:
+                data_tasks.validate_config(step['config'])
+            except data_tasks.DataTaskError as exc:
+                raise HTTPException(422,str(exc)) from None
         connection_mode=step['config'].get('connection_mode')
         if connection_mode is not None:
             if connection_mode not in ('manual','vault'):
@@ -399,7 +406,8 @@ def task_catalog(request: Request):
       {'type':'ftp','category':'Transferts','name':'FTP/FTPS'},
       {'type':'http','category':'API','name':'HTTP / REST'},
       {'type':'set_variable','category':'Logique','name':'Variable'},
-      {'type':'delay','category':'Logique','name':'Attente'}
+      {'type':'delay','category':'Logique','name':'Attente'},
+      {'type':'data','category':'Données','name':'JSON : sélection / formatage ; CSV ↔ JSON'}
     ],'roadmap_document':'docs/FEATURE-CATALOG.md'}
 
 
