@@ -72,15 +72,12 @@ Sources de référence :
 - [ ] AWS EC2, DynamoDB, SimpleDB, SNS ; Azure VM/Functions/Blob/Entra ; Google BigQuery.
 - [ ] ITSM/CMDB : Redmine, GLPI, NetBox, Jira, ServiceNow, GitLab et GitHub.
 
-## 6. Infrastructure en plus de VisualCron
+## 6. Infrastructure et automatisation Proxmox
 
 - [x] Découverte Proxmox VE : nodes, QEMU, LXC et storages ; déclaration des datacenters via UI (v0.2).
 - [x] Tâche Proxmox inventaire ; démarrer, shutdown, reboot sous verrou global + option validée (v0.2).
-- [x] Évaluation PRA Proxmox en lecture seule par type de disque et stockage (v0.2).
 - [ ] Proxmox Datacenter Manager : découverte multi-clusters, état et historique des migrations.
 - [ ] Migration planifiée intra/inter-clusters via API officielles, dry-run, mappage bridges/storage, suivi UPID et reprise sur échec.
-- [ ] Proxmox Backup Server : backups à la demande, synchronisation remote, vérification, restauration-test et PRA.
-- [ ] Proxmox DR : ZFS send/receive, baies synchronisées, Ceph RBD mirroring, politique de réplication par VM.
 - [ ] Pure Storage : inventaire volumes, snapshots/réplication, alertes de capacité, API stockage et comparaison de LUN.
 - [ ] Zabbix : lire/filtrer événements, maintenance, acquittements, escalades, déclencher remédiations sous approbation.
 - [ ] NetBird : groupes/ACL peers, état des gateways, lancement de vérifications réseau.
@@ -98,28 +95,12 @@ Sources de référence :
 - [ ] SSO Keycloak, politique de moindre privilège, révision périodique des permissions et approbation des actions destructrices.
 - [ ] Update signé + canary + backup + rollback testé ; observabilité OpenTelemetry/Prometheus.
 
-## Priorisation proposée
+## Priorisation des fonctions d'ordonnancement
 
 1. **v0.2** (socle livré) : Matrix texte, Ansible SSH, datacenters Proxmox + inventaire, actions restreintes.
 2. **v0.3** : tâches enregistrées comme plugins + UI catalogue, connecteurs Zabbix/NetBox/GLPI/Redmine + SMTP HTML et IMAP.
 3. **v0.4** : agent d'exécution Windows/Linux, Ansible Runner isolé, workflow drag & drop et approbation.
 4. **v0.5** : Proxmox/PDM pilotage migrations avec simulation, monitoring UPID ; PBS orchestration.
-5. **v0.6** : moteur DR à intervalle, contrôle des snapshots et tests de restauration ; aucune promesse de RPO 0.
-6. **v1.0** : HA, exploitation sécurisée, tests de sécurité et tests PRA réels, documentation d'exploitation.
-
-## Proxmox DR — décision technique
-
-**Trois opérations distinctes** :
-
-| Fonction | Moteur envisagé | RPO attendu | Limite |
-|---|---|---|---|
-| Migration inter-clusters | PDM/API native | Aucun, si migration supportée et achevée | Transfert du rôle actif, pas de standby permanent |
-| PRA horaire/incrémental | PBS, ZFS, snapshots baie/Pure, Ceph selon stockage | Dernière copie cohérente (1 h, 4 h...) | Il faut tester la restauration et l'exposition VM |
-| PRA quasi-sync | Miroir stockage réseau avec fencing robuste | Potentiellement faible (secondes) | Contraintes lourdes de latence, réseau, cohérence et anti split-brain |
-
-Un backup PBS synchronisé ne fournit pas une VM miroir instantanément prête à booter sans restauration. ZFS `pvesr` ne réplique nativement qu'à l'intérieur du même cluster. PDM 1.1 permet la migration inter-clusters, mais ne fournit pas actuellement un moteur DR complet maintenu à chaud sur deux sites.
-
-Une copie arrêtée nécessite un nouveau VMID et une identité réseau isolée tant que l'originale tourne. Reprise sécurisée : vérifier panne / attestation de fencing / gel réplication / intégrité / disponibilité cible / lancement VM / reconfiguration réseau/DNS / tests applicatifs / confirmation. Retour arrière : procédure inverse avec réconciliation des écritures et rôle primaire.
 
 ## MVP intégré v0.2 — guide rapide
 
@@ -129,4 +110,3 @@ Une copie arrêtée nécessite un nouveau VMID et une identité réseau isolée 
 - Runner Ansible : les chemins sont restreints à `/opt/origamitasks/ansible/playbooks/` et `/opt/origamitasks/ansible/inventories/`, sur un hôte SSH dédié. Configurer la politique de contrôle d'exécution sur ce runner.
 - Le lancement de VM n'est accessible qu'avec `ALLOW_PROXMOX_ACTIONS=true` et l'option `approved` sur l'étape. Maintenir ce paramètre à `false` tant que les procédures et droits PVE n'ont pas été audités.
 - Matrix est supporté en room non chiffrée uniquement à ce stade ; pour E2EE il faudra un client gérant les clés.
-- Pas de réplication ni migration inter-DC implémentée dans v0.2 : concevoir et valider un moteur DR séparé avant exploitation.
