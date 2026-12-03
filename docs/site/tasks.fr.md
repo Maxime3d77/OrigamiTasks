@@ -1,4 +1,4 @@
-# Référence des tâches disponibles (v0.3.0-rc1)
+# Référence des tâches disponibles (v0.3.46-rc1)
 
 Cette page liste les **adaptateurs réellement intégrés**, pas toute la liste VisualCron. La configuration de chaque étape accepte de nombreuses chaînes interpolées.
 
@@ -17,6 +17,7 @@ Cette page liste les **adaptateurs réellement intégrés**, pas toute la liste 
 | `sftp` | `host`, `port`, `direction`, `local_path`, `remote_path`, `credential_id` | Chemins locaux confinés au dossier transferts. |
 | `proxmox` | `datacenter_id`, `action=inventory/start/shutdown/reboot`, `node`, `vmid` | Actions VM conditionnées par verrou global et confirmation. |
 | `file` | `action=list/read/write/copy/move/mkdir/delete`, `path`, `source`, `content` | Limité à `data/transfers` ; delete exige `approved=true`. |
+| `data` | `action=json_select/json_pretty/csv_to_json/json_to_csv`, `input`, `path`, `delimiter` | Traitement JSON/CSV natif, sans exécution de code ; résultats réutilisables via `{{ steps.ID.output }}`. |
 | `set_variable` | `name`, `value` | Variable pendant l'exécution. |
 | `delay` | `seconds` | Pause de 300 secondes maximum. |
 
@@ -38,3 +39,7 @@ Les identifiants de service doivent être dans le Coffre-fort (`username` = bind
 Actions : `search`, `get_user`, `create_user`, `modify_user`, `group_add`, `group_remove`, `enable_user`, `disable_user`, `unlock_user`, `reset_password`. Pour `create_user`, `attributes` contient du JSON (ex. `{"cn":"Alice Exemple","sn":"Exemple","sAMAccountName":"aexemple"}`), les comptes AD sont créés désactivés. `reset_password` utilise un **secret distinct** du coffre dans `password_credential_id` avec `password` de 12 caractères au moins, jamais le mot de passe en clair dans le workflow. LDAPS est obligatoire.
 
 Toutes les écritures nécessitent **ALLOW_DIRECTORY_WRITES=true**, une case **approved=true**, un compte de service aux droits limités et une recette sur annuaire de test. Seuls les attributs usuels de profil sont modifiables. Voir [Sécurité](security.md).
+
+## Traitements JSON et CSV
+
+Le bloc `data` transforme une chaîne ou la sortie d’une étape précédente. Pour lire `items[0].name`, utiliser `action=json_select`, `path=items.0.name` et le contenu JSON dans `input`. Les modes `json_pretty`, `csv_to_json` et `json_to_csv` sont également disponibles ; `delimiter` accepte `comma`, `semicolon` ou `tab`. Le CSV comporte une ligne d’en-tête et au plus 1000 lignes et 100 colonnes. Les entrées ne dépassent pas 100 Ko ; les sorties respectent la taille maximale des journaux. Le chemin de sélection est volontairement simple, ce n’est **pas** un moteur JSONPath complet.
