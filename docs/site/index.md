@@ -2,7 +2,7 @@
 
 ![Official OrigamiTasks logo](assets/logo.png)
 
-**OrigamiTasks** is a self-hosted workflow scheduler for Linux with a web control plane, managed integrations and controlled remote execution. The product is **pre-production (v0.3.0-rc1)**: do not assume VisualCron feature parity.
+**OrigamiTasks** is a self-hosted workflow scheduler for Linux with a web control plane, managed integrations and controlled remote execution. The product is **pre-production (v0.3.45-rc1)**: do not assume VisualCron feature parity.
 
 ## Quick navigation
 
@@ -10,7 +10,7 @@
 - [Configure](configuration.md) TLS, secrets, LDAP and network allow-lists.
 - [Build workflows](workflows.md) with success and failure branches.
 - [Browse task reference](tasks.md) and [integrations](integrations.md).
-- [Connect Proxmox](proxmox.md), review safe disaster-recovery options.
+- [Connect Proxmox](proxmox.md) for workflow inventory and approved VM tasks.
 - [Deploy Linux and Windows agents](agents.md) for Windows/Linux and their trust model.
 - [Operate and upgrade](operations.md) with backups and rollback.
 - [Review the feature matrix](roadmap.md) for implemented versus planned features.
