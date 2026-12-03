@@ -323,9 +323,8 @@ function agentsPage(){
     +'<td>'+e(agent.group_name)+'</td><td>'+labelStatus(agent.status)+'</td>'
     +'<td><span class="hint">Base intégrée</span>'
     +(agent.platform==='linux'&&agent.modules?.proxmox?'<span class="chip tag">Proxmox</span>':'')
-    +(agent.platform==='linux'&&agent.modules?.pra?'<span class="chip tag">PRA préparatoire</span>':'')
     +'<div class="muted tinytext">'+(agent.modules_in_sync?'Appliqué · révision '+e(agent.modules_revision):'En attente / agent ancien ou hors ligne')+'</div>'
-    +(agent.modules_status?.pra?'<small class="hint">PRA local : '+e(agent.modules_status.pra)+'</small>':'')+'</td>'
+    +'</td>'
     +'<td>'+(Number.isFinite(agent.cpu_percent)?e(agent.cpu_percent.toFixed(1))+' %':'—')+'</td>'
     +'<td>'+(Number.isFinite(agent.memory_mb)?e(agent.memory_mb.toFixed(1))+' Mio':'—')+'</td>'
     +'<td>'+dt(agent.last_seen)+'</td>'
@@ -357,38 +356,25 @@ function agentsPage(){
   +' Les agents Windows actuels fonctionnent sous SYSTEM : leur durcissement doit être renforcé avant une généralisation sur les serveurs critiques.</div>';
 }
 function openAgentModulesForm(agentId){
- const a=(state.agents||[]).find(x=>x.id===Number(agentId));
- if(!a)return toast('Agent introuvable',false);
- if(a.revoked||a.uninstalled_at)return toast('Agent révoqué ou désinstallé',false);
- const site=(state.drSites||[]).find(x=>(x.agents||[]).some(y=>y.id===a.id));
- const siteLine=site?e(site.name)+' · '+e(site.role)+' · '+(site.datacenters||[]).length+' cluster(s)'
-                    :'Aucun site rattaché — associer cet agent dans DC Proxmox → Sites PRA';
- const canInfra=a.platform==='linux';
- const module=(key,label,desc,on,disabled=false)=>
-   '<label class="agent-module-choice"><input type="checkbox" name="'+key+'" '+(on?'checked ':'')+(disabled?'disabled ':'')+'>'
-   +'<span><strong>'+label+'</strong><small>'+desc+'</small></span></label>';
- const m=a.modules||{standard:true,proxmox:false,pra:false};
- const form='<form id="agentModulesForm" data-id="'+a.id+'">'
-  +'<div class="notice">Un seul agent installé par machine. Les modules sont attribués par la console puis appliqués au prochain contact HTTPS de l’agent.'
-  +' Un agent ancien ou hors ligne reste en attente ; ce formulaire ne lance aucune VM.</div>'
-  +'<p><b>Agent :</b> '+e(a.name)+' · '+e(a.platform)+' · '+e(a.hostname||'—')+'</p>'
-  +'<p><b>Site :</b> '+siteLine+'</p>'
-  +'<div class="agent-module-choices">'
-  +'<div class="notice">Base Standard intégrée à tous les agents ; aucune activation séparée nécessaire.</div>'
-  +(canInfra?module('proxmox','Proxmox','Association au site et aux clusters ; API Proxmox toujours côté console',m.proxmox)
-    +module('pra','PRA — préparation passive','Surveillance locale uniquement : aucune réplication ni bascule VM',m.pra)
-    :'<div class="notice">Agent Windows : uniquement le module Standard pour étendre les actions des workflows (scripts PowerShell, processus et services). Aucun rôle Proxmox ou PRA.</div>')
-  +'</div>'
-  +'<div class="notice"><b>État réel :</b> '
-  +e(a.modules_in_sync?'Configuration appliquée':'Configuration pas encore confirmée')
-  +' · révision souhaitée '+e(a.modules_revision)
-  +' · version appliquée '+e(a.modules_applied_revision)
-  +' · service PRA : '+e(a.modules_status?.pra||'Non remonté')+'</div>'
-  +'<div class="tool-row"><button class="btn primary" type="submit">Enregistrer les modules</button>'
-  +'<button class="btn" type="button" data-action="modal-close">Annuler</button></div></form>';
- modal('Modules de '+e(a.name),form,'',true);
+  const a=(state.agents||[]).find(x=>x.id===Number(agentId));
+  if(!a)return toast('Agent introuvable',false);
+  if(a.revoked||a.uninstalled_at)return toast('Agent révoqué ou désinstallé',false);
+  const m=a.modules||{standard:true,proxmox:false};
+  const form='<form id="agentModulesForm" data-id="'+a.id+'">'
+    +'<p><b>Agent :</b> '+e(a.name)+' · '+e(a.platform)+' · '+e(a.hostname||'—')+'</p>'
+    +'<div class="notice">L’agent Standard exécute les tâches et workflows. '
+    +'L’intégration Proxmox est conservée pour l’inventaire et les actions demandées explicitement.</div>'
+    +'<div class="agent-module-choices">'
+    +'<label class="agent-module-choice"><input type="checkbox" checked disabled><span><strong>Standard</strong><small>Obligatoire</small></span></label>'
+    +(a.platform==='linux'?'<label class="agent-module-choice"><input type="checkbox" name="proxmox" '
+      +(m.proxmox?'checked':'')+'><span><strong>Proxmox</strong><small>Inventaire et intégrations de tâches</small></span></label>'
+      :'<div class="notice">Agent Windows : tâches et scripts PowerShell uniquement.</div>')
+    +'</div><p class="hint">Révision souhaitée : '+e(a.modules_revision)+' · appliquée : '
+    +e(a.modules_applied_revision)+'</p>'
+    +'<div class="tool-row"><button class="btn primary" type="submit">Enregistrer</button>'
+    +'<button class="btn" type="button" data-action="modal-close">Annuler</button></div></form>';
+  modal('Modules de '+e(a.name),form,'',true);
 }
-
 function openAgentUninstallForm(id){
  const a=(state.agents||[]).find(item=>item.id===Number(id));
  if(!a)return toast('Agent introuvable',false);
@@ -450,10 +436,9 @@ function agentBatchPanel(){
   const stateLabel=batch.status==='success'?'Terminé':batch.status==='completed_with_errors'?'Terminé avec erreurs':batch.status==='interrupted'?'Interrompu':'En cours';
   const rows=batch.targets.map(t=>'<div class="agent-batch-host"><strong>'+e(t.host)+':'+e(t.port)+'</strong><span class="status '+e(t.status)+'">'+e(statusName[t.status]||t.status)+'</span>'
    +(t.error?'<small class="hint">'+e(t.error)+'</small>':'')+'</div>').join('');
-  const planName=batch.dr_plan_name||'';
   const scope=batch.datacenter_name
-   ?'<small class="hint">'+(planName?'PRA : '+e(planName)+' · ':'PRA non classé · ')+e(batch.datacenter_name)+'</small>'
-   :'<small class="hint">Déploiement générique (hors groupe PRA)</small>';
+   ?'<small class="hint">'+'Cluster Proxmox : '+e(batch.datacenter_name)+'</small>'
+   :'<small class="hint">Déploiement générique</small>';
   return '<details class="agent-batch"><summary><strong>Lot #'+e(batch.id)+'</strong>'+scope+'<span class="dr-batch-summary">'+labelStatus(batch.status)+' · '+e(batch.done)+'/'+e(batch.total)+' · '+e(batch.success)+' réussis</span></summary>'
    +'<div class="agent-batch-hosts">'+rows+'</div></details>';
  }).join('');
@@ -578,7 +563,7 @@ async function openClusterAgentWizard(dcId, overrideSuffix=''){
   return toast(ex.message,false);
  }
  state.proxmoxFleet=data;
- const site=(state.drSites||[]).find(x=>(x.datacenters||[]).some(y=>y.id===dc.id));
+
  const available=(data.nodes||[]).filter(n=>n.server_id&&!n.already_registered);
  const credentials=(state.credentials||[]).filter(c=>c.kind==='ssh');
  const nodeRows=(data.nodes||[]).map(node=>
@@ -593,7 +578,7 @@ async function openClusterAgentWizard(dcId, overrideSuffix=''){
  ).join('');
  const group='<form id="proxmoxFleetGroupForm" data-id="'+dc.id+'">'
   +'<div class="form-grid"><label class="field"><span>Domaine DNS SSH des nœuds</span><input name="domain_suffix" value="'+e(data.domain_suffix)+'" required></label>'
-  +'<div class="field"><span>Rôle et association PRA</span><div class="notice">'+e(site?site.name+' · '+site.role:'Cluster non rattaché à un site PRA')+'</div></div></div>'
+  +'</div>'
   +'<p class="hint">Nœuds identifiés depuis l’API du cluster. Vérifier les FQDN et, si besoin, changer le suffixe puis cliquer « Actualiser » avant de créer le groupe.</p>'
   +'<div class="tool-row"><button class="btn tiny" type="button" data-action="fleet-preview-refresh" data-id="'+dc.id+'">↻ Actualiser le domaine et les nœuds</button>'
   +'<span class="chip">'+data.nodes.length+' nœud(s) détecté(s)</span></div>'
@@ -618,23 +603,20 @@ async function openClusterAgentWizard(dcId, overrideSuffix=''){
   +'<div class="form-grid">'
   +selectField('Identité SSH avec clé privée (coffre)','credential_id',
      [['','— Choisir une identité SSH —'],...credentials.map(c=>[c.id,c.name])],'')
-  +'<label class="field"><span>Plateforme installée</span><input value="Linux · agent unique Standard / Proxmox / PRA passif" readonly></label></div>'
+  +'<label class="field"><span>Plateforme installée</span><input value="Linux · agent Standard / Proxmox" readonly></label></div>'
   +'<div class="fleet-modules"><strong>Modules à activer automatiquement après enrôlement</strong>'
-  +'<label class="test-wizard-option"><input type="checkbox" name="enable_proxmox" '+(site?'checked':'disabled')+'>'
+  +'<label class="test-wizard-option"><input type="checkbox" name="enable_proxmox" checked+'>'
   +'<span><strong>Proxmox</strong><small>Associe les agents aux clusters du site. Les tokens PVE restent dans la console.</small></span></label>'
-  +'<label class="test-wizard-option"><input type="checkbox" name="enable_pra" '+(site&&['primary','standby'].includes(site.role)?'':'disabled')+'>'
-  +'<span><strong>PRA préparatoire (facultatif)</strong><small>Heartbeat local uniquement : ne réplique aucune VM, ne réalise aucun PRA opérationnel.</small></span></label>'
-  +(!site?'<p class="hint">Rattacher d’abord le cluster à un site PRA pour activer ses modules automatiquement.</p>':'')
   +'</div>'
   +'<label class="test-wizard-option"><input type="checkbox" name="approved" required><span>'
   +'<strong>Confirmer l’installation de l’agent sur tous les hôtes cochés</strong>'
   +'<small>Première clé d’hôte SSH mémorisée automatiquement (TOFU) ; une clé d’hôte déjà connue mais modifiée bloque le nœud. '
-  +'La clé privée du coffre sert à authentifier le déploiement. Le module PRA est passif : aucune VM démarrée ou répliquée.</small></span></label>'
+  +'La clé privée du coffre sert à authentifier le déploiement.</small></span></label>'
   +'<div class="tool-row"><button class="btn primary" type="submit" '+(!data.group_id||!available.length||!urlConfigured?'disabled':'')+'>Déployer les agents sélectionnés</button>'
   +'<button class="btn" data-action="modal-close" type="button">Fermer</button></div></form>';
  modal('Nœuds & agents · '+e(dc.name),
     '<div class="notice">Assistant cluster Proxmox → groupe SSH → déploiement via le coffre. '
-    +'Les agents installés sont associés automatiquement au site PRA si le cluster en possède un.</div>'
+    +'Les agents restent disponibles pour exécuter des workflows et gérer les nœuds Proxmox.</div>'
     +group+'<hr class="fleet-divider">'+deploy,'',true);
 }
 async function inspectClusterSSHKey(button){
