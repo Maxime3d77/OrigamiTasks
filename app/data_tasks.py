@@ -8,10 +8,12 @@ import io
 import json
 import re
 
+from . import config
+
 MAX_INPUT_BYTES = 100_000
 MAX_ROWS = 1000
 MAX_COLUMNS = 100
-MAX_OUTPUT_BYTES = 100_000
+MAX_OUTPUT_BYTES = min(100_000, config.MAX_LOG_BYTES)
 ACTIONS = frozenset({"json_select", "json_pretty", "csv_to_json", "json_to_csv"})
 DELIMITERS = {"comma": ",", "semicolon": ";", "tab": "\t"}
 PATH_PART = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*|0|[1-9][0-9]*")
