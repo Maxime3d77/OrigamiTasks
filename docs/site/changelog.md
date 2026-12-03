@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.47-rc1 — Workflow completion dependencies
+
+- A workflow can run after another workflow succeeds or fails, configured in the scheduler UI.
+- Atomic source completion / child enqueue with a unique SQLite idempotency index.
+- Parent run metadata only, cycles rejected, chain depth bounded to 32.
+- Admin-only configuration; deleting referenced source jobs is blocked.
+- Supports one source and one result per child; multi-source joins and parallel DAG remain future work.
+
+
 ## 0.3.46-rc1 — Accurate catalog and JSON/CSV tasks
 
 - The task catalog clearly separates working capabilities from planned features across eight families; Proxmox is no longer falsely presented as entirely unavailable.

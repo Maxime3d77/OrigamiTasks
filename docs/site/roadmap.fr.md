@@ -1,10 +1,10 @@
 # Couverture fonctionnelle et feuille de route
 
-**OrigamiTasks v0.3.46-rc1 reste un ordonnanceur**, pas une suite complète de tous les connecteurs VisualCron. La page Catalogue distingue les tâches exécutables de leurs extensions futures. Le PRA Proxmox a été retiré du périmètre.
+**OrigamiTasks v0.3.47-rc1 reste un ordonnanceur**, pas une suite complète de tous les connecteurs VisualCron. La page Catalogue distingue les tâches exécutables de leurs extensions futures. Le PRA Proxmox a été retiré du périmètre.
 
 | Famille | Disponible maintenant | Principales fonctions restantes |
 |---|---|---|
-| Déclencheurs | Manuel, webhook, CRON, date unique, intervalle | Fichiers, réception e-mail, SNMP, Zabbix, événements Windows, dépendances |
+| Déclencheurs | Manuel, webhook, CRON, date unique, intervalle, dépendance mono-source | Fichiers, réception e-mail, SNMP, Zabbix, événements Windows, dépendances multi-sources |
 | Logique | Branches, conditions, reprises, variables | Approbations, sous-workflows, parallèle, rollback, verrous |
 | Données | JSON simple, CSV ↔ JSON | SQL typé, JSONPath avancé, XML/XSLT, Excel, PDF |
 | Fichiers / Cloud | Fichiers confinés, SFTP, FTPS, SMTP et pièces jointes | rsync, SMB, WebDAV, S3, Azure Blob, SharePoint, compression, PGP |
@@ -15,7 +15,7 @@
 
 ## Développement à prioriser
 
-**P1 — ordonnanceur fiable :** dépendances et verrous entre jobs, suivi complet des déclenchements, approbations et annulation. Ces fonctions structurantes doivent précéder le parallélisme distribué.
+**P1 — ordonnanceur fiable :** dépendances multi-sources et verrous entre jobs, suivi complet des déclenchements, approbations et annulation. Ces fonctions structurantes doivent précéder le parallélisme distribué.
 
 **P2 — tâches et événements :** connecteurs SQL sous identités du coffre, traitement de données avancé, réception e-mail, surveillance de fichiers, Zabbix/GLPI/Redmine, compression et transferts complémentaires.
 

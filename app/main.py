@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from . import config, db, engine, scheduler, security, integrations, agents, connections, ldap_settings, connection_tests, ssh_inventory, agent_deployments, host_keys, proxmox_cas, agent_uninstall, agent_modules, proxmox_fleet, agent_settings, agent_updates
+from . import config, db, engine, scheduler, dependencies, security, integrations, agents, connections, ldap_settings, connection_tests, ssh_inventory, agent_deployments, host_keys, proxmox_cas, agent_uninstall, agent_modules, proxmox_fleet, agent_settings, agent_updates
 
 
 @asynccontextmanager
@@ -831,6 +831,11 @@ def create_job(payload: dict[str,Any], request: Request):
     user=security.require(request,role='admin',mutate=True)
     fields=validate_job(payload)
     with db.session() as con:
+        con.execute("BEGIN IMMEDIATE")
+        try:
+            dependencies.validate(con,json.loads(fields['schedule_json']))
+        except dependencies.DependencyError as exc:
+            raise HTTPException(422,str(exc)) from None
         cur=con.execute('INSERT INTO jobs (name,description,folder,tags_json,acl_json,steps_json,schedule_json,notification_json,enabled,next_run_at,created_by,created_at,updated_at) '
                         'VALUES (:name,:description,:folder,:tags_json,:acl_json,:steps_json,:schedule_json,:notification_json,:enabled,:next_run_at,:created_by,:created_at,:updated_at)',
                         dict(fields,created_by=user['username'],created_at=db.now(),updated_at=db.now()))
@@ -844,8 +849,19 @@ def update_job(job_id: int,payload:dict[str,Any],request: Request):
     user=security.require(request,role='operator',mutate=True)
     fields=validate_job(payload)
     with db.session() as con:
+        con.execute("BEGIN IMMEDIATE")
         old=get_job(con,job_id)
         if not security.can_job(user,old,'edit'): raise HTTPException(403,'Modification interdite')
+        # Cross-workflow automatic execution is an administrative action.
+        new_schedule=json.loads(fields['schedule_json'])
+        if user['role'] != 'admin' and (
+            scheduler.schedule_mode(old['schedule_json']) == 'dependency'
+            or scheduler.schedule_mode(new_schedule) == 'dependency'):
+            raise HTTPException(403,'Dépendances entre workflows : administrateur requis')
+        try:
+            dependencies.validate(con,new_schedule,job_id=job_id)
+        except dependencies.DependencyError as exc:
+            raise HTTPException(422,str(exc)) from None
         # Operators cannot grant new ACLs or edit existing ACLs, only admins.
         if user['role'] != 'admin':
             if any(s.get('type') in ('proxmox','agent','directory') for s in old['steps_json']+payload['steps_json']):
@@ -867,7 +883,11 @@ def update_job(job_id: int,payload:dict[str,Any],request: Request):
 def delete_job(job_id: int,request:Request):
     user=security.require(request,role='admin',mutate=True)
     with db.session() as con:
+        con.execute("BEGIN IMMEDIATE")
         job=get_job(con,job_id)
+        downstream=dependencies.referenced_by(con,job_id)
+        if downstream:
+            raise HTTPException(409,'Ce workflow est une source de dépendance ; modifier les workflows dépendants avant de le supprimer')
         con.execute('DELETE FROM jobs WHERE id=?',(job_id,))
     db.audit(user['username'],'job.delete',job_id,job['name'])
     return {'ok':True}

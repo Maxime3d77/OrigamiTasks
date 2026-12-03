@@ -86,16 +86,17 @@ function dashboardProxmox(){
 }
 function activityBars(){const count=state.runs.slice(0,100).length,total=count||1,success=state.runs.slice(0,100).filter(r=>r.status==='success').length,fail=state.runs.slice(0,100).filter(r=>['failed','interrupted'].includes(r.status)).length;return [['Exécutions réussies',success],['Erreurs',fail],['Autres',count-success-fail]].map(([name,n])=>`<div class="activity-line"><span>${name}</span><b>${Math.round(n/total*100)}%</b></div><div class="bar-track"><span style="width:${Math.round(n/total*100)}%"></span></div>`).join('')+`<p class="hint" style="margin-top:18px">Historique conservé en base, traçabilité de chaque étape.</p>`}
 function runsTable(items){if(!items.length)return empty('Aucune exécution pour le moment','Un workflow lancé apparaîtra ici.');return `<div class="table-wrap"><table><thead><tr><th>Workflow</th><th>État</th><th>Déclencheur</th><th>Date</th><th></th></tr></thead><tbody>${items.map(r=>`<tr><td><div class="name-cell">${e(r.job_name)}</div><span class="muted tinytext">#${r.id}</span></td><td>${labelStatus(r.status)}</td><td class="muted">${e(r.trigger)}</td><td class="muted">${dt(r.queued_at)}</td><td><button class="text-btn" data-action="run-detail" data-id="${r.id}">Détails ↗</button></td></tr>`).join('')}</tbody></table></div>`}
-function jobsTable(items){if(!items.length)return empty('Pas encore de workflow','Créez votre première automatisation.');return `<div class="table-wrap"><table><thead><tr><th>Nom</th><th>Dossier</th><th>Étapes</th><th>Planification</th><th></th></tr></thead><tbody>${items.map(j=>`<tr><td class="name-cell">${e(j.name)}</td><td class="muted">${e(j.folder)}</td><td>${j.steps_json.length} étapes</td><td class="muted">${e(j.schedule_json.cron||'Manuel')}</td><td><button class="text-btn" data-action="edit" data-id="${j.id}">Ouvrir ↗</button></td></tr>`).join('')}</tbody></table></div>`}
+function jobsTable(items){if(!items.length)return empty('Pas encore de workflow','Créez votre première automatisation.');return `<div class="table-wrap"><table><thead><tr><th>Nom</th><th>Dossier</th><th>Étapes</th><th>Planification</th><th></th></tr></thead><tbody>${items.map(j=>`<tr><td class="name-cell">${e(j.name)}</td><td class="muted">${e(j.folder)}</td><td>${j.steps_json.length} étapes</td><td class="muted">${e(j.schedule_json.mode==='dependency'?'Dépendance : #'+j.schedule_json.source_job_id+' ('+(j.schedule_json.on_status==='failed'?'échec':'réussite')+')':(j.schedule_json.cron||'Manuel'))}</td><td><button class="text-btn" data-action="edit" data-id="${j.id}">Ouvrir ↗</button></td></tr>`).join('')}</tbody></table></div>`}
 const empty=(name,text)=>`<div class="empty-state"><div class="empty-icon">⌁</div><h3>${name}</h3><p>${text}</p></div>`;
 function jobs(){
  let items=state.jobs.filter(j=>!state.query||[j.name,j.description,j.folder,(j.tags_json||[]).join(' ')].join(' ').toLowerCase().includes(state.query.toLowerCase()));
  if(state.filter==='active')items=items.filter(j=>j.enabled);
- if(state.filter==='scheduled')items=items.filter(j=>j.schedule_json?.cron||['once','interval'].includes(j.schedule_json?.mode));
+ if(state.filter==='scheduled')items=items.filter(j=>j.schedule_json?.cron||['once','interval','dependency'].includes(j.schedule_json?.mode));
  if(state.folderFilter)items=items.filter(j=>j.folder===state.folderFilter||j.folder.startsWith(state.folderFilter+'/'));
  const cards=items.map(j=>{
   const schedule=j.schedule_json||{};
-  const scheduleLabel=schedule.mode==='once'?'Une fois : '+(schedule.at||''):(schedule.mode==='interval'?'Toutes les '+schedule.every+' '+schedule.unit:(schedule.cron||'Déclenchement manuel'));
+  const sourceJob=state.jobs.find(x=>x.id===schedule.source_job_id);
+   const scheduleLabel=schedule.mode==='dependency'?'Après '+(sourceJob?.name||'workflow #'+schedule.source_job_id)+' ('+(schedule.on_status==='failed'?'échec':'réussite')+')':schedule.mode==='once'?'Une fois : '+(schedule.at||''):(schedule.mode==='interval'?'Toutes les '+schedule.every+' '+schedule.unit:(schedule.cron||'Déclenchement manuel'));
   return '<article class="job-card"><div class="job-card-head"><div class="job-icon">⤳</div>'+(j.enabled?'<span class="status success">Actif</span>':'<span class="status">Désactivé</span>')+'</div>'
   +'<h3>'+e(j.name)+'</h3><p>'+e(j.description||'Aucune description définie.')+'</p>'
   +'<div><span class="chip folder">▱ '+e(j.folder)+'</span>'+badgeTags(j.tags_json||[])+'</div>'
@@ -254,7 +255,7 @@ function sshServerForm(serverId=null){
 function users(){return title('Utilisateurs & permissions','Identités LDAP et groupes affectés aux autorisations des workflows.')+`<div class="panel"><div class="panel-title"><h2>Comptes connectés</h2><span class="hint">Les rôles sont attribués à la connexion LDAP</span></div><div id="userTable">Chargement...</div></div><div class="notice">Groupes par workflow : <b>Lecture</b>, <b>Exécution</b>, <b>Modification</b>. Un utilisateur non membre d'un groupe explicitement autorisé n'accède pas au workflow. Les administrateurs disposent de tous les droits. Les groupes et rôles LDAP sont configurés dans .env.</div>`}
 /* Partial coverage; distinguish working features from missing ones. */
 const plannedCatalog=[
- ['Déclencheurs','Manuel, webhook HTTP authentifié, CRON, date unique et intervalle.','Fichier créé/modifié, e-mail entrant, trap SNMP, seuil Zabbix, événement Windows, dépendances entre jobs.'],
+ ['Déclencheurs','Manuel, webhook HTTP authentifié, CRON, date unique, intervalle et déclenchement après un workflow.','Fichier créé/modifié, e-mail entrant, trap SNMP, seuil Zabbix et événements Windows ; dépendances AND/OR multi-sources.'],
  ['Logique','Conditions, branches réussite/échec, reprises, variables, transitions entre étapes.','Sous-workflows, approbation humaine, parallèle, rollback, verrous de concurrence.'],
  ['Données','Sélection et formatage JSON, conversion CSV ↔ JSON, variables de workflow.','PostgreSQL, MySQL, SQL Server, Oracle, JSONPath avancé, XML/XSLT, Excel et PDF.'],
  ['Fichiers & Cloud','Fichiers locaux confinés, SFTP, FTPS, pièces jointes SMTP.','SCP, rsync, SMB, WebDAV, S3, SharePoint, Azure Blob, compression et PGP.'],
@@ -871,13 +872,15 @@ function scheduleFields(schedule){
  const modeOptions=[['manual','Manuel / évènement (aucune répétition)'],
     ['once','Une seule exécution programmée'],
     ['interval','Assistant de répétition'],
-    ['cron','Expression Cron avancée']];
+    ['cron','Expression Cron avancée'],
+    ['dependency','Après le résultat d’un autre workflow']];
  const units=[['minutes','minute(s)'],['hours','heure(s)'],['days','jour(s)'],['weeks','semaine(s)']];
  const presets=[['','Personnalisé'],['1:minutes','Toutes les minutes'],
     ['5:minutes','Toutes les 5 minutes'],['10:minutes','Toutes les 10 minutes'],
     ['15:minutes','Toutes les 15 minutes'],['30:minutes','Toutes les 30 minutes'],
     ['1:hours','Toutes les heures'],['6:hours','Toutes les 6 heures'],
     ['1:days','Chaque jour'],['1:weeks','Chaque semaine']];
+ const sourceChoices=[['','— Sélectionner un workflow source —'],...state.jobs.filter(x=>x.id!==state.editor?.id).map(x=>[String(x.id),x.name+' (#'+x.id+')'])];
  const currentPreset=(schedule.every||5)+':'+(schedule.unit||'minutes');
  return '<div class="field"><span>Planification</span><select name="job_schedule_mode">'+option(modeOptions,mode)+'</select></div>'
   +'<div class="field schedule-detail" data-schedule-mode="once"><span>Date et heure de la seule exécution</span><input type="datetime-local" name="job_at" value="'+e(schedule.at||'')+'"></div>'
@@ -889,6 +892,11 @@ function scheduleFields(schedule){
   +'<div class="field schedule-detail" data-schedule-mode="cron"><span>Expression Cron (5 champs)</span><input name="job_cron" placeholder="*/5 * * * *" value="'+e(schedule.cron||'')+'">'
   +'<small class="hint">Minute · Heure · Jour du mois · Mois · Jour de semaine</small></div>'
   +'<div class="field schedule-timezone"><span>Fuseau horaire</span><input name="job_timezone" value="'+e(schedule.timezone||'Europe/Paris')+'"></div>'
+  +'<div class="schedule-detail field full" data-schedule-mode="dependency"><span>Workflow source</span><select name="job_dependency_source">'
+  +option(sourceChoices,String(schedule.source_job_id||''))+'</select>'
+  +'<small class="hint">Déclenche une exécution après chaque résultat correspondant du workflow source. Toute boucle est refusée.</small></div>'
+  +'<div class="schedule-detail field" data-schedule-mode="dependency"><span>Résultat attendu</span><select name="job_dependency_status">'
+  +option([['success','Réussite'],['failed','Échec']],schedule.on_status||'success')+'</select></div>'
   +'<div class="schedule-info hint">En mode manuel, le workflow est lancé à la demande ou par webhook, sans calendrier.</div>';
 }
 function showScheduleMode(){
@@ -896,7 +904,7 @@ function showScheduleMode(){
  if(!root)return;
  const mode=root.querySelector('[name="job_schedule_mode"]')?.value||'manual';
  $$('[data-schedule-mode]',root).forEach(el=>el.hidden=el.dataset.scheduleMode!==mode);
- $$('.schedule-timezone',root).forEach(el=>el.hidden=mode==='manual');
+ $$('.schedule-timezone',root).forEach(el=>el.hidden=mode==='manual'||mode==='dependency');
  $$('.schedule-info',root).forEach(el=>el.hidden=mode!=='manual');
 }
 function applySchedulePreset(){
@@ -916,6 +924,7 @@ function captureSchedule(v){
  if(mode==='cron')schedule.cron=v('job_cron').trim();
  if(mode==='once')schedule.at=v('job_at');
  if(mode==='interval'){schedule.every=Number(v('job_every')||1);schedule.unit=v('job_unit')||'minutes'}
+ if(mode==='dependency'){schedule.source_job_id=Number(v('job_dependency_source')||0);schedule.on_status=v('job_dependency_status')||'success'}
  return schedule;
 }
 

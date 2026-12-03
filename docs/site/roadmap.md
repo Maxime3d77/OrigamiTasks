@@ -1,10 +1,10 @@
 # Feature coverage and roadmap
 
-**OrigamiTasks v0.3.46-rc1 is a workflow scheduler**, not a comprehensive clone of all VisualCron connectors. The Task Catalogue distinguishes runnable adapters from future enhancements. Proxmox disaster recovery is no longer in scope.
+**OrigamiTasks v0.3.47-rc1 is a workflow scheduler**, not a comprehensive clone of all VisualCron connectors. The Task Catalogue distinguishes runnable adapters from future enhancements. Proxmox disaster recovery is no longer in scope.
 
 | Family | Available | Main missing capabilities |
 |---|---|---|
-| Triggers | Manual, webhook, cron, once, interval | File changes, incoming mail, SNMP, Zabbix, Windows events, dependencies |
+| Triggers | Manual, webhook, cron, once, interval, single-source dependency | File changes, incoming mail, SNMP, Zabbix, Windows events, multi-source joins |
 | Logic | Branches, conditions, retries, variables | Approvals, subflows, parallelism, rollback, locking |
 | Data | Basic JSON extraction/formatting and CSV ↔ JSON | Native SQL, advanced JSONPath, XML/XSLT, Excel, PDF |
 | File / Cloud | Confined local files, SFTP, FTPS, SMTP attachments | rsync, SMB, WebDAV, S3, Azure Blob, SharePoint, archive and PGP |
@@ -15,7 +15,7 @@
 
 ## Suggested priority
 
-**P1 — reliable scheduler:** dependency-based triggers, concurrency locks, safe approvals, cancellations and execution tracking. These foundations take precedence over distributed parallel DAGs.
+**P1 — reliable scheduler:** multi-source dependencies, concurrency locks, safe approvals, cancellations and execution tracking. These foundations take precedence over distributed parallel DAGs.
 
 **P2 — native adapters and events:** SQL connectors using managed credentials, richer structured data, incoming mail, file watchers, Zabbix/GLPI/Redmine, compression and additional transfer protocols.
 

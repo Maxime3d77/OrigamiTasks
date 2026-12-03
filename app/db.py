@@ -123,7 +123,8 @@ CREATE TABLE IF NOT EXISTS runs (
  notification_json TEXT NOT NULL DEFAULT '{}', notification_status TEXT NOT NULL DEFAULT '',
  notification_error TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'queued',
  trigger TEXT NOT NULL, requested_by TEXT NOT NULL, queued_at TEXT NOT NULL,
- started_at TEXT, finished_at TEXT, error TEXT NOT NULL DEFAULT ''
+ started_at TEXT, finished_at TEXT, error TEXT NOT NULL DEFAULT '',
+ source_run_id INTEGER REFERENCES runs(id)
 );
 CREATE TABLE IF NOT EXISTS step_runs (
  id INTEGER PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
@@ -203,6 +204,7 @@ def initialize():
             ("runs", "notification_json", "TEXT NOT NULL DEFAULT '{}'"),
             ("runs", "notification_status", "TEXT NOT NULL DEFAULT ''"),
             ("runs", "notification_error", "TEXT NOT NULL DEFAULT ''"),
+            ("runs", "source_run_id", "INTEGER REFERENCES runs(id)"),
             ("datacenters", "kind", "TEXT NOT NULL DEFAULT 'cluster'"),
             ("datacenters", "ca_cert", "TEXT NOT NULL DEFAULT ''"),
             ("datacenters", "skip_tls_verification", "INTEGER NOT NULL DEFAULT 0"),
@@ -221,6 +223,10 @@ def initialize():
             existing = {row["name"] for row in con.execute("PRAGMA table_info("+table+")")}
             if column not in existing:
                 con.execute("ALTER TABLE "+table+" ADD COLUMN "+column+" "+definition)
+        # A parent run may trigger each child at most once across restarts.
+        # Create this index AFTER upgrading pre-existing SQLite databases.
+        con.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_runs_dependency_source "
+                    "ON runs(job_id,source_run_id) WHERE source_run_id IS NOT NULL")
         con.execute("INSERT OR IGNORE INTO workflow_folders (path,created_at) VALUES ('Général',?)", (now(),))
         # Never silently replay a claimed remote action after a server restart.
         con.execute("UPDATE agent_tasks SET status='interrupted', lease_hash=NULL WHERE status IN ('queued','claimed')")

@@ -1,6 +1,6 @@
 # OrigamiTasks — catalogue fonctionnel, inspiré de VisualCron
 
-Version cible : **v1.0+**. État de la livraison : **v0.3.46-rc1**, avec tâche `data` JSON/CSV limitée et catalogue affichant les fonctions disponibles séparément de la feuille de route. Ce document est un **inventaire de fonctionnalités à réaliser**, PAS une déclaration que toutes ces fonctions sont déjà implémentées.
+Version cible : **v1.0+**. État de la livraison : **v0.3.47-rc1**, avec tâche `data` JSON/CSV limitée et catalogue affichant les fonctions disponibles séparément de la feuille de route. Ce document est un **inventaire de fonctionnalités à réaliser**, PAS une déclaration que toutes ces fonctions sont déjà implémentées.
 
 Sources de référence :
 - VisualCron : https://www.visualcron.com/tasks
@@ -23,6 +23,7 @@ Sources de référence :
 - [x] Création, classement par dossiers, tags, recherche globale, exécution manuelle.
 - [x] Branches succès/échec, conditions simples, retries, délais, historique.
 - [x] Planification cron et webhooks avec token.
+- [x] Dépendance sur réussite/échec d'un workflow source (une seule source, idempotence par run, v0.3.47-rc1).
 - [ ] Éditeur DAG drag & drop, sous-workflows, variables typées et portée, références de sortie.
 - [ ] Parallélisme fork/join, boucles foreach, matrices d'exécution, map/reduce.
 - [ ] Calendriers métier, jours fériés, fenêtres de maintenance, exclusions, dépendances inter-jobs.

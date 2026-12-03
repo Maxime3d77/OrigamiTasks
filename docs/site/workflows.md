@@ -1,5 +1,29 @@
 # Workflows and scheduling
 
+### Trigger after another workflow completes (v0.3.47-rc1)
+
+In the editor, choose **Schedule → After another workflow completes**.
+Select an upstream workflow and either **Success** or **Failure**. Each
+matching run completion automatically queues an execution of the child,
+including when the source was manually run, scheduled, webhook-triggered
+or itself dependency-triggered.
+
+Source run completion and child queueing are stored **in one SQLite
+transaction**, with a unique source-run/child key for at-most-once queueing.
+The child run records `source_run_id` and exposes
+`{{ var.dependency_source_job_id }}`, `{{ var.dependency_source_run_id }}`,
+and `{{ var.dependency_source_status }}`. Parent outputs, variables and
+secrets are **not** automatically inherited.
+
+Only administrators can configure dependencies. Nonexistent sources and
+cycles are rejected, with a chain depth limit of 32. A referenced source
+cannot be deleted until its children are reconfigured. Disabled children
+are not triggered.
+
+This is a **single-source/single-result** trigger, not a parallel DAG,
+multi-source AND/OR dependency, or approval engine.
+
+
 ### Per-workflow HTML email completion reports
 
 In the workflow editor (administrator only), use **HTML email report** to choose an encrypted SMTP vault profile, up to **5 recipients** and which events trigger a report (**success**, **failure** or both). Reports are dispatched once after a manual, scheduled, or webhook-triggered execution finishes.
