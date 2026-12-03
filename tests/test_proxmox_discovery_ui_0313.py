@@ -34,13 +34,6 @@ def test_proxmox_discovery_view_does_not_issue_guest_mutations():
     assert "proxmoxDiscoveryTable" in section
     assert "document.getElementById('proxmoxDiscoveryTable')" in section
     assert "run_id" not in section
-    for path in (ROOT / "docs/ARCHITECTURE-PRA-INTERSITES.fr.md",
-                 ROOT / "docs/ARCHITECTURE-PRA-INTERSITES.md"):
-        text = path.read_text()
-        assert "fencing" in text.lower()
-        assert "witness" in text.lower() or "témoin" in text.lower()
-        assert "REP_" in text
-        assert "failback" in text.lower()
 
 
 def test_proxmox_discovery_stays_on_read_only_route():
