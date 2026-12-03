@@ -1,5 +1,30 @@
 # Workflows et planification
 
+### Déclencheur : résultat d'un autre workflow (v0.3.47-rc1)
+
+Dans l'éditeur, choisir **Planification → Après le résultat d’un autre workflow**.
+Sélectionner un workflow source, puis **Réussite** ou **Échec**. Chaque résultat
+correspondant crée automatiquement une exécution du workflow dépendant, qu'il
+provienne d'un lancement manuel, CRON, webhook ou d'une autre dépendance.
+
+Le moteur enregistre la fin du run source et la mise en file du run dépendant
+**dans la même transaction SQLite**. Une contrainte unique garantit qu'un run
+source ne peut déclencher qu'une fois un même workflow enfant. Une exécution
+dépendante contient son identifiant `source_run_id`, ainsi que les variables
+`{{ var.dependency_source_job_id }}`, `{{ var.dependency_source_run_id }}`
+et `{{ var.dependency_source_status }}`. Aucune sortie ou variable sensible
+du parent n'est transférée implicitement.
+
+Un administrateur doit configurer le déclencheur. Les boucles et les sources
+inexistantes sont rejetées ; les chaînes sont limitées à 32 niveaux. Un
+workflow source encore référencé ne peut pas être supprimé. Seuls les workflows
+enfants **actifs** se déclenchent.
+
+Ce mode gère **une source** et **un résultat** par workflow dépendant.
+Le parallélisme, les dépendances multi-sources AND/OR et les approbations
+ne sont pas encore implémentés.
+
+
 ### Rapports de fin de workflow par e-mail HTML
 
 Dans l'éditeur d'un workflow (administrateur), section **Rapport e-mail HTML du workflow**, choisir une **connexion SMTP du coffre**, jusqu'à **5 adresses destinataires** et les événements à notifier (**réussite**, **échec** ou les deux). Les envois sont réalisés automatiquement après la fin d'une exécution manuelle, planifiée ou webhook.
