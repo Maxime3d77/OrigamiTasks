@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 0.3.46-rc1 — Catalogue réaliste et données JSON/CSV
+
+- Le catalogue montre, pour chacune des huit familles, les fonctionnalités disponibles et celles restant à développer ; plus de carte Proxmox faussement présentée comme entièrement indisponible.
+- Ajout du type de tâche `data` : sélection de chemin JSON simple, mise en forme JSON, conversion CSV vers JSON et JSON vers CSV.
+- Entrées et sorties limitées, sans `eval` ni accès réseau. Résultats réutilisables dans les étapes suivantes.
+- Tests unitaires et intégration à l'éditeur de workflows. PRA toujours exclu.
+
 ## 0.3.45-rc1 — Ordonnanceur uniquement
 
 - Suppression de l'interface VM protégées, des API PRA, du moteur QMP/LVM, des exécutions planifiées de reprise et des fonctions de recette liées à la réplication.
