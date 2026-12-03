@@ -1,4 +1,4 @@
-# Available task reference (v0.3.0-rc1)
+# Available task reference (v0.3.46-rc1)
 
 This page lists **implemented adapters**, not all VisualCron features. All task settings are entered in the step configuration; most strings support variable interpolation.
 
@@ -17,6 +17,7 @@ This page lists **implemented adapters**, not all VisualCron features. All task 
 | `sftp` | `host`, `port`, `direction`, `local_path`, `remote_path`, `credential_id` | Local paths confined to transfer storage. |
 | `proxmox` | `datacenter_id`, `action=inventory/start/shutdown/reboot`, `node`, `vmid` | Power actions require global gate and per-step approval. |
 | `file` | `action=list/read/write/copy/move/mkdir/delete`, `path`, `source`, `content` | Confined to `data/transfers`; delete requires `approved=true`. |
+| `data` | `action=json_select/json_pretty/csv_to_json/json_to_csv`, `input`, `path`, `delimiter` | Built-in JSON/CSV processing, no code execution; chain outputs with `{{ steps.ID.output }}`. |
 | `set_variable` | `name`, `value` | Sets a per-run variable. |
 | `delay` | `seconds` | Sleeps up to 300 seconds. |
 
@@ -38,3 +39,7 @@ Directory service credentials must be stored in Vault (`username` = bind DN, `pa
 Actions: `search`, `get_user`, `create_user`, `modify_user`, `group_add`, `group_remove`, `enable_user`, `disable_user`, `unlock_user`, `reset_password`. For `create_user`, `attributes` is a JSON object, e.g. `{"cn":"Alice Example","sn":"Example","sAMAccountName":"aexample"}`; AD accounts are created disabled. `reset_password` uses a **different Vault secret** specified by `password_credential_id` containing `password` (at least 12 characters), never an inline password. LDAPS is mandatory for AD reset.
 
 All writes require **ALLOW_DIRECTORY_WRITES=true**, per-step **approved=true**, an appropriately limited service account and a laboratory verification. The adapter only permits routine profile attribute changes, not arbitrary protected account attributes. See [Security](security.md).
+
+## JSON and CSV tasks
+
+The `data` adapter transforms a literal string or the output of a previous step. To read `items[0].name`, set `action=json_select`, `path=items.0.name` and provide JSON through `input`. Supported actions include `json_pretty`, `csv_to_json`, and `json_to_csv`, with `delimiter` set to `comma`, `semicolon`, or `tab`. CSV requires a header and supports up to 1000 rows and 100 columns. Inputs are capped at 100 KB, and output cannot exceed the configured workflow-log size. The key/index path syntax is intentionally limited; this is **not** a full JSONPath implementation.
