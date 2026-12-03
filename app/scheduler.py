@@ -13,7 +13,7 @@ def schedule_mode(schedule):
     mode = schedule.get('mode')
     if not mode:
         return 'cron' if schedule.get('cron') else 'manual'
-    if mode not in ('manual', 'once', 'interval', 'cron'):
+    if mode not in ('manual', 'once', 'interval', 'cron', 'dependency'):
         raise ValueError('Mode de planification inconnu')
     return mode
 
@@ -45,6 +45,11 @@ def check_schedule(schedule, after=None):
         return None
     mode = schedule_mode(schedule)
     if mode == 'manual':
+        return None
+    if mode == 'dependency':
+        # The source chain/cycle is checked inside the job writer transaction.
+        from . import dependencies
+        dependencies.settings(schedule)
         return None
     zone = schedule_zone(schedule)
     base = after or datetime.now(timezone.utc)
