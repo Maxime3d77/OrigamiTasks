@@ -13,7 +13,7 @@ import time
 from email.message import EmailMessage
 from pathlib import Path
 import httpx
-from . import db, config, security, integrations, agents, directory, connections, ldap_settings, ssh_inventory
+from . import db, config, security, integrations, agents, directory, connections, ldap_settings, ssh_inventory, data_tasks
 
 
 class StepError(Exception):
@@ -233,6 +233,12 @@ def execute(step, ctx):
             output = directory.execute(opts,cred)
         except (directory.DirectoryError,ValueError) as exc:
             raise StepError('LDAP/AD : '+str(exc))
+        code = 0
+    elif typ == 'data':
+        try:
+            output = data_tasks.execute(opts)
+        except data_tasks.DataTaskError as exc:
+            raise StepError('Données : '+str(exc)) from None
         code = 0
     elif typ == 'matrix':
         try:
