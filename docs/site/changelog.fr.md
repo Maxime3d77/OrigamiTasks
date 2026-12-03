@@ -1,5 +1,14 @@
 # Historique des versions
 
+## 0.3.47-rc1 — Dépendances entre workflows
+
+- Déclenchement après la réussite ou l’échec d'un autre workflow depuis l'éditeur de planification.
+- Exécution dépendante enregistrée atomiquement avec la fin du run source ; doublons empêchés par index SQLite.
+- Traçabilité de l'exécution source, variables de contexte non sensibles, refus des boucles et profondeur bornée.
+- Configuration réservée aux administrateurs et suppression d'une source référencée refusée.
+- Une seule source et un seul résultat par workflow enfant ; parallélisme et dépendances multi-sources restent à développer.
+
+
 ## 0.3.46-rc1 — Catalogue réaliste et données JSON/CSV
 
 - Le catalogue montre, pour chacune des huit familles, les fonctionnalités disponibles et celles restant à développer ; plus de carte Proxmox faussement présentée comme entièrement indisponible.
