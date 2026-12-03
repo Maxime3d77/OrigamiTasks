@@ -14,9 +14,8 @@ from urllib.request import Request, build_opener, HTTPSHandler, HTTPRedirectHand
 from urllib.error import HTTPError
 
 CONFIG = Path(__file__).with_name('config.json')
-VERSION = '0.3.44'
+VERSION = '0.3.45'
 MODULES_FILE = CONFIG.with_name('modules.json')
-PRA_HEALTH = CONFIG.with_name('pra-state.json')
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -92,31 +91,19 @@ def process_memory_mb():
 
 
 def apply_modules(response, agent_id):
-    """Persist admin policy locally. No secrets or VM mutation instructions."""
+    """Persist only Standard and Proxmox roles for task execution."""
     modules=response.get('modules')
     revision=response.get('modules_revision')
     if (not isinstance(modules,dict) or
-            set(modules)!={'standard','proxmox','pra'} or
+            set(modules)!={'standard','proxmox'} or
             any(type(x) is not bool for x in modules.values()) or
             modules['standard'] is not True or
             type(revision) is not int or revision<1):
         return
-    policy=response.get('pra_policy')
-    if (not isinstance(policy,dict) or
-            set(policy)!={'replication_enabled','promotion_enabled',
-                          'fencing_ready','witness_ready'} or
-            any(x is not False for x in policy.values())):
-        return
-    site=response.get('site')
-    if site is not None and (not isinstance(site,dict) or
-                             not isinstance(site.get('clusters'),list)):
-        return
-    data={'agent_id':agent_id,'revision':revision,'modules':modules,
-          'site':site,'pra_policy':policy}
+    data={'agent_id':agent_id,'revision':revision,'modules':modules}
     if MODULES_FILE.exists():
         try:
-            old=json.loads(MODULES_FILE.read_text(encoding='utf-8'))
-            if old==data:
+            if json.loads(MODULES_FILE.read_text(encoding='utf-8'))==data:
                 return
         except (OSError,ValueError):
             pass
@@ -134,8 +121,7 @@ def apply_modules(response, agent_id):
 
 
 def module_report(agent_id):
-    """Report applied configuration and local worker liveness, not DR readiness."""
-    base={'standard':'ready','proxmox':'disabled','pra':'disabled'}
+    base={'standard':'ready','proxmox':'disabled'}
     revision=0
     if MODULES_FILE.is_file() and not MODULES_FILE.is_symlink():
         try:
@@ -143,23 +129,9 @@ def module_report(agent_id):
             if policy.get('agent_id')==agent_id:
                 revision=int(policy['revision'])
                 base['proxmox']='configured' if policy['modules']['proxmox'] else 'disabled'
-                if policy['modules']['pra']:
-                    base['pra']='not_installed'
-                    try:
-                        health=json.loads(PRA_HEALTH.read_text(encoding='utf-8'))
-                        if (time.time()-float(health['timestamp'])<=50 and
-                                health['revision']==revision and
-                                health['status']=='passive' and
-                                health.get('promotion_permitted') is False):
-                            base['pra']='passive'
-                        elif time.time()-float(health['timestamp'])>50:
-                            base['pra']='stale'
-                    except (OSError,ValueError,TypeError,KeyError):
-                        pass
         except (OSError,ValueError,TypeError,KeyError):
             revision=0
             base['proxmox']='error'
-            base['pra']='error'
     return {'modules_applied_revision':revision,'modules_status':base}
 
 
