@@ -1,6 +1,6 @@
 # OrigamiTasks — catalogue fonctionnel, inspiré de VisualCron
 
-Version cible : **v1.0+**. Ce document est un **inventaire de fonctionnalités à réaliser**, PAS une déclaration que toutes ces fonctions sont déjà implémentées.
+Version cible : **v1.0+**. État de la livraison : **v0.3.46-rc1**, avec tâche `data` JSON/CSV limitée et catalogue affichant les fonctions disponibles séparément de la feuille de route. Ce document est un **inventaire de fonctionnalités à réaliser**, PAS une déclaration que toutes ces fonctions sont déjà implémentées.
 
 Sources de référence :
 - VisualCron : https://www.visualcron.com/tasks

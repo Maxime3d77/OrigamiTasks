@@ -1,26 +1,24 @@
-# Couverture fonctionnelle et planning
+# Couverture fonctionnelle et feuille de route
 
-**Ne pas confondre catalogue et implémentation.** VisualCron dispose de nombreux adaptateurs et déclencheurs. OrigamiTasks est encore une version préproduction partielle. L'[inventaire détaillé](https://github.com/Maxime3d77/OrigamiTasks/blob/main/docs/FEATURE-CATALOG.md) regroupe les fonctionnalités VisualCron et extensions infrastructure.
+**OrigamiTasks v0.3.46-rc1 reste un ordonnanceur**, pas une suite complète de tous les connecteurs VisualCron. La page Catalogue distingue les tâches exécutables de leurs extensions futures. Le PRA Proxmox a été retiré du périmètre.
 
-| Fonction | Statut v0.2 | Suite prévue |
+| Famille | Disponible maintenant | Principales fonctions restantes |
 |---|---|---|
-| Édition, recherche, tags, dossiers, manuel, cron, webhook | Intégré | Calendriers métier et événements |
-| Succès/échec, conditions, reprises, variables, audit | Intégré (graphe séquentiel) | Parallélisme DAG, approbations, versions |
-| SSH/PowerShell Windows, fichiers locaux confinés, SFTP/FTPS, HTTP, SMTP HTML/pièces jointes | Intégré, tests réels à faire | Plus de familles natives |
-| Messages Matrix texte | Intégré | Threads, pièces jointes, E2EE, approbation |
-| Ansible sur runner SSH | Intégré | Worker Ansible Runner isolé et événements structurés |
-| Agents Windows/Linux natifs | **Non intégré** | Enrôlement, mTLS, leases et tâches OS |
-| Équivalence complète VisualCron | **Non intégrée** | Projet multi-versions |
+| Déclencheurs | Manuel, webhook, CRON, date unique, intervalle | Fichiers, réception e-mail, SNMP, Zabbix, événements Windows, dépendances |
+| Logique | Branches, conditions, reprises, variables | Approbations, sous-workflows, parallèle, rollback, verrous |
+| Données | JSON simple, CSV ↔ JSON | SQL typé, JSONPath avancé, XML/XSLT, Excel, PDF |
+| Fichiers / Cloud | Fichiers confinés, SFTP, FTPS, SMTP et pièces jointes | rsync, SMB, WebDAV, S3, Azure Blob, SharePoint, compression, PGP |
+| Communication | SMTP texte/HTML, Matrix simple, HTTP | Réception IMAP/POP3, Teams, Slack, Telegram, Matrix E2EE |
+| Infrastructure | SSH, Ansible, agents, LDAP/AD, Proxmox | Zabbix, NetBox, GLPI, Redmine, Pure Storage, Docker/Kubernetes |
+| Proxmox | Inventaire et actions VM explicites, découverte et agents de cluster | Tâches administratives supplémentaires (sans PRA) |
+| Entreprise | Coffre, permissions de workflows, groupes LDAP, audit | Keycloak OIDC, RBAC par ressource, haute disponibilité, SDK et signatures |
 
-## Versions proposées
+## Développement à prioriser
 
-- **v0.3** : catalogue enrichi, emails avec modèles, intégrations, droits par credential et contrôle documentaire.
-- **v0.4** : agents multiplateformes avec enrôlement, exécution isolée, validation et versionnement.
-- **v0.5** : planification de migrations PDM, suivi et opérations PBS backup/sync/restore.
-- **v1.0** : durcissement, conception HA, tests d'intégration/sécurité et API publiques stabilisées.
+**P1 — ordonnanceur fiable :** dépendances et verrous entre jobs, suivi complet des déclenchements, approbations et annulation. Ces fonctions structurantes doivent précéder le parallélisme distribué.
 
-Chaque nouvelle fonctionnalité exige la mise à jour EN/FR, des tests et du changelog.
+**P2 — tâches et événements :** connecteurs SQL sous identités du coffre, traitement de données avancé, réception e-mail, surveillance de fichiers, Zabbix/GLPI/Redmine, compression et transferts complémentaires.
 
-## Ajouts expérimentaux v0.3
+**P3 — plateforme étendue :** intégrations cloud, SSO OIDC, connecteurs additionnels, architecture haute disponibilité et catalogue de plugins.
 
-Les blocs `agent` et `directory` sont désormais disponibles en préversion avec installation SSH ciblée et gestion LDAP/AD courante. Les binaires natifs signés, certificats mTLS, déploiement GPO, événements OS et workflows DAG parallèles restent dans la feuille de route.
+Ces priorités indiquent un **ordre de travail**, non des fonctionnalités déjà livrées. Chaque évolution doit disposer de tests, documentation en français et anglais et déploiement contrôlé. Les agents actuels Linux et Windows sont disponibles, mais les événements natifs OS et le mTLS demeurent à développer.
