@@ -97,7 +97,7 @@ def _remote(job):
             except OSError:
                 raise UpdateError("Résolution du répertoire SFTP impossible") from None
             stage=base+"/origami_upgrade_"+secrets.token_hex(12)
-            names=["agent.ps1"] if job["platform"]=="windows" else ["agent.py","pra_worker.py","pra_qmp_incremental.py","pra_checkpoint.py","pra_host_worker.py","pra_lvm_target.py","pra_lvm_checkpoint.py","pra_lvm_consolidation.py","pra_lvm_lab_cli.py","pra_lvm_restore_lab.py"]
+            names=["agent.ps1"] if job["platform"]=="windows" else ["agent.py"]
             for name in names:
                 src=ROOT/("windows" if job["platform"]=="windows" else "linux")/name
                 try:
@@ -115,28 +115,30 @@ def _remote(job):
         if job["platform"]=="linux":
             check="import json,sys;c=json.load(open('/opt/origamitasks-agent/config.json'));sys.exit(0 if c.get('agent_id')=="+str(job["agent_id"])+" else 5)"
             rollback=(
-                "cp -p /opt/origamitasks-agent/agent.py.origami-backup /opt/origamitasks-agent/agent.py || true; "
-                "if test -f /opt/origamitasks-agent/pra_worker.py.origami-backup; then "
-                "cp -p /opt/origamitasks-agent/pra_worker.py.origami-backup /opt/origamitasks-agent/pra_worker.py || true; fi; "
-                "systemctl restart origamitasks-agent.service >/dev/null 2>&1 || true; "
-                "systemctl try-restart origamitasks-agent-pra.service >/dev/null 2>&1 || true"
+                "cp -p /opt/origamitasks-agent/agent.py.origami-backup "
+                "/opt/origamitasks-agent/agent.py || true; "
+                "systemctl try-restart origamitasks-agent.service >/dev/null 2>&1 || true"
             )
+            # Preserve Proxmox and the task agent. Disable obsolete PRA service
+            # only after the new agent is healthy. Do not touch LV or journals.
             script=(
-                "set -eu; echo ORIGAMI_STAGE_VALIDATE; python3 -c "+shlex.quote(check)+"; echo ORIGAMI_STAGE_BACKUP; "
+                "set -eu; echo ORIGAMI_STAGE_VALIDATE; python3 -c "+shlex.quote(check)+"; "
+                "echo ORIGAMI_STAGE_BACKUP; "
                 "cp -p /opt/origamitasks-agent/agent.py /opt/origamitasks-agent/agent.py.origami-backup; "
-                "if test -f /opt/origamitasks-agent/pra_worker.py; then cp -p /opt/origamitasks-agent/pra_worker.py /opt/origamitasks-agent/pra_worker.py.origami-backup; fi; "
                 "trap "+shlex.quote(rollback)+" EXIT; echo ORIGAMI_STAGE_INSTALL; "
-                "install -m 500 -o origamitasks-agent -g origamitasks-agent "+shlex.quote(stage+"_agent.py")+" /opt/origamitasks-agent/agent.py; "
-                "install -m 500 -o origamitasks-agent -g origamitasks-agent "+shlex.quote(stage+"_pra_worker.py")+" /opt/origamitasks-agent/pra_worker.py; "
-                "install -d -m 700 -o root -g root /usr/local/lib/origamitasks-pra; "
-                +''.join("install -m 500 -o root -g root "+shlex.quote(stage+"_"+h)+" /usr/local/lib/origamitasks-pra/"+h+"; "
-                         for h in ("pra_qmp_incremental.py","pra_checkpoint.py","pra_host_worker.py","pra_lvm_target.py","pra_lvm_checkpoint.py","pra_lvm_consolidation.py","pra_lvm_lab_cli.py","pra_lvm_restore_lab.py"))+
+                "install -m 500 -o origamitasks-agent -g origamitasks-agent "
+                +shlex.quote(stage+"_agent.py")+" /opt/origamitasks-agent/agent.py; "
                 "echo ORIGAMI_STAGE_RESTART; systemctl restart origamitasks-agent.service; "
-                "if systemctl is-enabled --quiet origamitasks-agent-pra.service 2>/dev/null; then systemctl restart origamitasks-agent-pra.service; fi; "
                 "echo ORIGAMI_STAGE_HEALTH; systemctl is-active --quiet origamitasks-agent.service; "
                 "trap - EXIT; "
-                "rm -f "+shlex.quote(stage+"_agent.py")+" "+shlex.quote(stage+"_pra_worker.py")+" "
-                + " ".join(shlex.quote(stage+"_"+h) for h in ("pra_qmp_incremental.py","pra_checkpoint.py","pra_host_worker.py","pra_lvm_target.py","pra_lvm_checkpoint.py","pra_lvm_consolidation.py","pra_lvm_lab_cli.py","pra_lvm_restore_lab.py"))+"; "
+                "if systemctl list-unit-files origamitasks-agent-pra.service --no-legend 2>/dev/null | grep -q origamitasks-agent-pra; then "
+                "systemctl disable --now origamitasks-agent-pra.service; fi; "
+                "rm -f /etc/systemd/system/origamitasks-agent-pra.service "
+                "/opt/origamitasks-agent/pra_worker.py "
+                "/opt/origamitasks-agent/pra-state.json; "
+                "rm -f /usr/local/lib/origamitasks-pra/pra_*.py; "
+                "systemctl daemon-reload; "
+                "rm -f "+shlex.quote(stage+"_agent.py")+"; "
                 "echo ORIGAMI_AGENT_UPDATED"
             )
             inner='if [ "$(id -u)" -eq 0 ]; then exec sh -c '+shlex.quote(script)+'; else exec sudo -n sh -c '+shlex.quote(script)+'; fi'
@@ -171,7 +173,7 @@ def _remote(job):
             markers={
                 "ORIGAMI_STAGE_VALIDATE":"vérification identité locale",
                 "ORIGAMI_STAGE_BACKUP":"sauvegarde de l’agent existant",
-                "ORIGAMI_STAGE_INSTALL":"installation fichiers agent/PRA",
+                "ORIGAMI_STAGE_INSTALL":"installation fichiers agent",
                 "ORIGAMI_STAGE_RESTART":"redémarrage du service agent",
                 "ORIGAMI_STAGE_HEALTH":"contrôle systemd du service",
             }
