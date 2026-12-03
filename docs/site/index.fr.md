@@ -2,7 +2,7 @@
 
 <img src="../assets/logo.png" alt="Logo officiel OrigamiTasks" width="120">
 
-**OrigamiTasks** est un ordonnanceur de workflows auto-hébergé sous Linux, avec interface web, intégrations et exécutions distantes encadrées. Le produit est **en préproduction (v0.3.0-rc1)** : il ne possède pas encore toutes les fonctions de VisualCron.
+**OrigamiTasks** est un ordonnanceur de workflows auto-hébergé sous Linux, avec interface web, intégrations et exécutions distantes encadrées. Le produit est **en préproduction (v0.3.45-rc1)** : il ne possède pas encore toutes les fonctions de VisualCron.
 
 ## Accès rapide
 
@@ -10,7 +10,7 @@
 - [Configuration](configuration.md) TLS, secrets, LDAP et hôtes autorisés.
 - [Workflows](workflows.md) avec branches de réussite et d'échec.
 - [Catalogue des tâches](tasks.md) et [intégrations](integrations.md).
-- [Proxmox et PRA](proxmox.md), scénarios compatibles et limites techniques.
+- [Proxmox](proxmox.md) pour les tâches et la découverte des ressources.
 - [Déploiement des agents](agents.md) Windows/Linux et sécurité.
 - [Exploitation et mises à jour](operations.md), sauvegarde et rollback.
 - [Matrice des fonctionnalités](roadmap.md) : disponible ou en projet.

@@ -1,6 +1,6 @@
 /* OrigamiTasks SPA — no CDN, no bundler, no unsafe eval. */
 'use strict';
-const state = {user:null,page:'dashboard',jobs:[],runs:[],summary:{},credentials:[],datacenters:[],proxmoxCAs:[],proxmoxDiscovery:null,proxmoxFleet:null,drSites:[],drPlans:[],drProtectedVMs:[],drVMOptions:null,drVMPlanFilter:'all',auditCategory:'all',auditSearch:'',drSimulations:[],agents:[],agentSettings:null,sshInventory:{servers:[],groups:[]},agentDeployBatches:[],agentUpdates:{items:[],available_versions:{}},folders:[],folderFilter:'',directoryGroups:[],pickerField:null,pickerCredentialId:null,folderSelected:'Général',groupRole:'view',catalog:{available:[]},selectedRun:null,dashboardTab:'tasks',editor:null,selectedStep:0,filter:'all',query:''};
+const state = {user:null,page:'dashboard',jobs:[],runs:[],summary:{},credentials:[],datacenters:[],proxmoxCAs:[],proxmoxDiscovery:null,proxmoxFleet:null,auditCategory:'all',auditSearch:'',agents:[],agentSettings:null,sshInventory:{servers:[],groups:[]},agentDeployBatches:[],agentUpdates:{items:[],available_versions:{}},folders:[],folderFilter:'',directoryGroups:[],pickerField:null,pickerCredentialId:null,folderSelected:'Général',groupRole:'view',catalog:{available:[]},selectedRun:null,dashboardTab:'tasks',editor:null,selectedStep:0,filter:'all',query:''};
 const $=(selector,base=document)=>base.querySelector(selector);
 const $$=(selector,base=document)=>Array.from(base.querySelectorAll(selector));
 const e=(value)=>String(value??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -10,16 +10,16 @@ const labelStatus=s=>`<span class="status ${e(s)}">${e(statusName[s]||s)}</span>
 const toast=(msg,ok=true)=>{const n=document.createElement('div');n.className=ok?'ok':'fail';n.textContent=msg;$('#toast').appendChild(n);setTimeout(()=>n.remove(),4000)};
 const cookie=n=>document.cookie.split('; ').find(x=>x.startsWith(n+'='))?.split('=').slice(1).join('=')||'';
 async function api(url,method='GET',data){const options={method,credentials:'same-origin',headers:{},cache:'no-store'};if(method!=='GET'){options.headers['X-CSRF-Token']=decodeURIComponent(cookie('origami_csrf'));if(data!==undefined){options.headers['Content-Type']='application/json';options.body=JSON.stringify(data)}}const r=await fetch('/api'+url,options);let body;try{body=await r.json()}catch{body={detail:'Réponse serveur invalide'}}if(!r.ok){if(r.status===401){state.user=null;$('#application').hidden=true;$('#auth').hidden=false}throw Error(typeof body.detail==='string'?body.detail:`Erreur HTTP ${r.status}`)}return body}
-async function load(){try{state.managerVersion=(await api('/health')).version}catch{}const [jobs,runs,summary]=await Promise.all([api('/jobs'),api('/runs'),api('/summary')]);state.jobs=jobs.items;state.runs=runs.items;state.summary=summary;state.catalog=await api('/catalog');try{state.folders=(await api('/folders')).items}catch{state.folders=[]}$('#navCount').textContent=jobs.items.length;if(state.user.role==='admin')try{state.credentials=(await api('/credentials')).items;state.datacenters=(await api('/datacenters')).items;state.proxmoxCAs=(await api('/proxmox/cas')).items;state.drSites=(await api('/dr/sites')).items;state.drPlans=(await api('/dr/plans')).items;state.drProtectedVMs=(await api('/dr/vms')).items;state.drSimulations=(await api('/dr/simulations')).items;state.agents=(await api('/agents')).items;state.agentSettings=await api('/admin/agent-settings');state.sshInventory=await api('/ssh/inventory');state.agentDeployBatches=(await api('/agents/deploy/batches')).items;state.agentUpdates=await api('/agents/updates')}catch{}}
+async function load(){try{state.managerVersion=(await api('/health')).version}catch{}const [jobs,runs,summary]=await Promise.all([api('/jobs'),api('/runs'),api('/summary')]);state.jobs=jobs.items;state.runs=runs.items;state.summary=summary;state.catalog=await api('/catalog');try{state.folders=(await api('/folders')).items}catch{state.folders=[]}$('#navCount').textContent=jobs.items.length;if(state.user.role==='admin')try{state.credentials=(await api('/credentials')).items;state.datacenters=(await api('/datacenters')).items;state.proxmoxCAs=(await api('/proxmox/cas')).items;state.agents=(await api('/agents')).items;state.agentSettings=await api('/admin/agent-settings');state.sshInventory=await api('/ssh/inventory');state.agentDeployBatches=(await api('/agents/deploy/batches')).items;state.agentUpdates=await api('/agents/updates')}catch{}}
 const roleAdmin=()=>state.user?.role==='admin';
 const title=(name,subtitle,action='')=>`<div class="page-heading"><div><div class="eyebrow">ORIGAMITASKS / AUTOMATION</div><h1>${name}</h1><p>${subtitle}</p></div>${action}</div>`;
 const initials=()=>state.user?.display_name?.split(' ').map(x=>x[0]).join('').slice(0,2).toUpperCase()||'OT';
 const badgeTags=tags=>tags.map(t=>`<span class="chip tag">#${e(t)}</span>`).join('');
-function showPage(page){state.page=page;state.selectedRun=null;$('#breadcrumb').textContent=({dashboard:"Vue d'ensemble",jobs:'Workflows',runs:'Exécutions',vault:'Coffre-fort',users:'Utilisateurs & droits',ldap:'LDAP / Active Directory',updates:'Mises à jour',datacenters:'DC Proxmox','protected-vms':'VM protégées PRA',agents:'Agents Linux / Windows','ssh-inventory':'Serveurs & groupes SSH',catalog:'Catalogue des tâches',audit:"Journal d'audit"})[page]||page;$$('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.page===page));$('.sidebar').classList.remove('visible');render()}
-function render(){const pages={dashboard, jobs, runs, vault,users,updates,audit,datacenters,agents:agentsPage,catalog,ldap:ldapPage,'ssh-inventory':sshInventoryPage,'protected-vms':protectedVMsPage};$('#content').innerHTML=(pages[state.page]||dashboard)();bindLocal()}
+function showPage(page){state.page=page;state.selectedRun=null;$('#breadcrumb').textContent=({dashboard:"Vue d'ensemble",jobs:'Workflows',runs:'Exécutions',vault:'Coffre-fort',users:'Utilisateurs & droits',ldap:'LDAP / Active Directory',updates:'Mises à jour',datacenters:'DC Proxmox',agents:'Agents Linux / Windows','ssh-inventory':'Serveurs & groupes SSH',catalog:'Catalogue des tâches',audit:"Journal d'audit"})[page]||page;$$('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.page===page));$('.sidebar').classList.remove('visible');render()}
+function render(){const pages={dashboard, jobs, runs, vault,users,updates,audit,datacenters,agents:agentsPage,catalog,ldap:ldapPage,'ssh-inventory':sshInventoryPage};$('#content').innerHTML=(pages[state.page]||dashboard)();bindLocal()}
 function dashboard(){
  const tab=roleAdmin()?(state.dashboardTab||'tasks'):'tasks';
- const all=[['tasks','Tâches & exécutions'],['agents','Agents actifs'],['proxmox','DC Proxmox / PRA']];
+ const all=[['tasks','Tâches & exécutions'],['agents','Agents actifs'],['proxmox','DC Proxmox']];
  const tabs='<div class="overview-tabs" role="tablist" aria-label="Vue d’ensemble">'
     +(roleAdmin()?all:[all[0]]).map(([key,label])=>
       '<button type="button" role="tab" aria-selected="'+(tab===key?'true':'false')+'" class="'+(tab===key?'active':'')+'" data-action="overview-tab" data-value="'+key+'">'+label+'</button>').join('')
@@ -69,35 +69,20 @@ function dashboardAgents(){
   +'<button class="btn primary" data-action="page" data-page="agents">Gérer les agents ↗</button></div>'
   +'<div class="table-wrap"><table><thead><tr><th>Agent</th><th>État</th><th>Plateforme / version</th><th>CPU</th><th>RAM</th><th>Dernier contact</th></tr></thead>'
   +'<tbody>'+(rows||'<tr><td colspan="6">Aucun agent enregistré.</td></tr>')+'</tbody></table></div>'
-  +'<p class="hint">Les agents de tâches classiques dépendent toujours de la console. Leur état « en ligne » ne garantit pas la disponibilité du PRA autonome.</p></div>';
+  +'<p class="hint">Les agents de tâches classiques communiquent avec la console OrigamiTasks.</p></div>';
 }
 function dashboardProxmox(){
- const dcs=state.datacenters||[],sites=state.drSites||[];
- const cards=dcs.slice(0,80).map(dc=>{
-  const site=sites.find(s=>(s.datacenters||[]).some(d=>d.id===dc.id));
-  const assoc=site?.agents||[],active=assoc.filter(x=>x.status==='online').length;
-  return '<article class="job-card overview-dc-card"><div class="job-card-head"><div class="job-icon">◈</div>'
-   +'<span class="chip tag">'+e(dc.kind==='node'?'Nœud seul':'Cluster')+'</span></div>'
-   +'<h3>'+e(dc.name)+'</h3><p>'+e(dc.url)+'</p>'
-   +'<div class="overview-dc-details"><span>Site : <b>'+e(site?.name||'Non rattaché')+'</b></span>'
-   +'<span>Agents standards : <b>'+active+' / '+assoc.length+' en ligne</b></span>'
-   +'<span>Réplication PRA : <b>Non disponible (moteur non implémenté)</b></span>'
-   +'<span>État API : <b>Non testé en temps réel sur cette vue</b></span>'
-   +'</div><button class="btn tiny" data-action="page" data-page="datacenters">Ouvrir dans Proxmox ↗</button></article>';
- }).join('');
- const agents=sites.reduce((acc,site)=>acc+(site.agents||[]).filter(x=>x.status==='online').length,0);
- return '<div class="stats-grid">'
-  +'<div class="stat-card featured"><span class="label">Clusters / serveurs déclarés</span><div class="value">'+dcs.length+'</div><div class="sub">Inventaire OrigamiTasks</div></div>'
-  +'<div class="stat-card"><span class="label">Sites PRA</span><div class="value">'+sites.length+'</div><div class="sub">Sites nommés</div></div>'
-  +'<div class="stat-card"><span class="label">Agents liés en ligne</span><div class="value">'+agents+'</div><div class="sub">Agents classiques, non autonomes PRA</div></div>'
-  +'<div class="stat-card"><span class="label">Synchronisations actives</span><div class="value">—</div><div class="sub">Non mesurées : moteur PRA absent</div></div></div>'
-  +'<div class="notice">Les statuts de réplication (dernier point de restauration, retard, réussite / échec) ne seront affichés qu’après intégration d’un moteur réel. Aucun statut « synchronisé » n’est inventé.</div>'
-  +'<div class="panel"><div class="panel-title"><h2>Datacenters Proxmox</h2>'
-  +'<div class="tool-row"><button class="btn primary" data-action="page" data-page="datacenters">Administrer les DC / sites PRA ↗</button>'
-  +'<button class="btn" data-action="page" data-page="protected-vms">VM protégées ↗</button></div></div>'
-  +'<div class="workflow-grid overview-dc-grid">'+(cards||'<p class="hint">Aucun DC Proxmox enregistré.</p>')+'</div>'
-  +(dcs.length>80?'<p class="hint">80 premiers DC affichés. Ouvrir Proxmox pour la liste complète.</p>':'')
-  +'</div>';
+  const dcs=state.datacenters||[];
+  const items=dcs.slice(0,80).map(dc=>'<article class="job-card overview-dc-card">'
+    +'<div class="job-card-head"><div class="job-icon">◈</div><span class="chip tag">'
+    +e(dc.kind==='node'?'Nœud seul':'Cluster')+'</span></div>'
+    +'<h3>'+e(dc.name)+'</h3><p>'+e(dc.url)+'</p>'
+    +'<button class="btn tiny" data-action="page" data-page="datacenters">Ouvrir Proxmox ↗</button></article>').join('');
+  return '<div class="stats-grid"><div class="stat-card featured"><span class="label">Clusters / serveurs Proxmox</span>'
+    +'<div class="value">'+dcs.length+'</div><div class="sub">Connexions administrées</div></div></div>'
+    +'<div class="panel"><div class="panel-title"><h2>Proxmox pour les tâches</h2>'
+    +'<button class="btn primary" data-action="page" data-page="datacenters">Gérer les connexions Proxmox</button></div>'
+    +'<div class="workflow-grid overview-dc-grid">'+(items||'<p class="hint">Aucune connexion Proxmox enregistrée.</p>')+'</div></div>';
 }
 function activityBars(){const count=state.runs.slice(0,100).length,total=count||1,success=state.runs.slice(0,100).filter(r=>r.status==='success').length,fail=state.runs.slice(0,100).filter(r=>['failed','interrupted'].includes(r.status)).length;return [['Exécutions réussies',success],['Erreurs',fail],['Autres',count-success-fail]].map(([name,n])=>`<div class="activity-line"><span>${name}</span><b>${Math.round(n/total*100)}%</b></div><div class="bar-track"><span style="width:${Math.round(n/total*100)}%"></span></div>`).join('')+`<p class="hint" style="margin-top:18px">Historique conservé en base, traçabilité de chaque étape.</p>`}
 function runsTable(items){if(!items.length)return empty('Aucune exécution pour le moment','Un workflow lancé apparaîtra ici.');return `<div class="table-wrap"><table><thead><tr><th>Workflow</th><th>État</th><th>Déclencheur</th><th>Date</th><th></th></tr></thead><tbody>${items.map(r=>`<tr><td><div class="name-cell">${e(r.job_name)}</div><span class="muted tinytext">#${r.id}</span></td><td>${labelStatus(r.status)}</td><td class="muted">${e(r.trigger)}</td><td class="muted">${dt(r.queued_at)}</td><td><button class="text-btn" data-action="run-detail" data-id="${r.id}">Détails ↗</button></td></tr>`).join('')}</tbody></table></div>`}
@@ -274,7 +259,7 @@ const plannedCatalog=[
  ['Fichiers & Cloud','SCP, rsync, SMB, WebDAV, S3, SharePoint, Azure Blob, compression, PGP'],
  ['Communication','IMAP/POP3, email HTML, pièces jointes, Teams, Slack, Telegram, Matrix E2EE'],
  ['Infrastructure','Zabbix, NetBox, GLPI, Redmine, Pure Storage, PBS, PDM, Docker, Kubernetes'],
- ['Proxmox DR','Migration inter-clusters, backups, snapshots, réplication delta, tests PRA, fencing'],
+ ['Proxmox','Inventaire et opérations Proxmox depuis les workflows'],
  ['Enterprise','SSO Keycloak/OIDC, RBAC ressource, HA, plugin SDK, mises à jour signées des agents']
 ];
 function catalog(){const entries=state.catalog.available||[];const groups=[...new Set(entries.map(x=>x.category))];return title('Catalogue des tâches','Toutes les actions disponibles comme blocs de workflow, et les familles planifiées.')+`<div class="tool-row"><input id="catalogSearch" placeholder="Rechercher un bloc ou une famille de tâches..." style="flex:1;min-width:200px"/><span class="chip tag">${entries.length} blocs actifs</span></div>${groups.map(group=>`<div class="panel" style="margin-top:18px"><div class="panel-title"><h2>${e(group)}</h2><span class="status success">Intégré</span></div><div class="workflow-grid">${entries.filter(x=>x.category===group).map(item=>`<div class="job-card catalog-search-item" data-search="${e((item.name+' '+item.category+' '+item.type).toLowerCase())}"><h3>${e(item.name)}</h3><div class="muted tinytext">${e(item.type)}</div><div class="actions"><button class="btn tiny" data-action="create">＋ Créer un workflow</button></div></div>`).join('')}</div></div>`).join('')}<div class="panel" style="margin-top:18px"><div class="panel-title"><h2>Connecteurs et fonctionnalités prévues</h2><span class="chip folder">Roadmap</span></div><div class="workflow-grid">${plannedCatalog.map(([name,description])=>`<div class="job-card catalog-search-item" data-search="${e((name+' '+description).toLowerCase())}"><h3>${e(name)}</h3><p>${e(description)}</p><span class="chip folder">À développer</span></div>`).join('')}</div><p class="hint">Inventaire complet dans docs/FEATURE-CATALOG.md sur GitHub. « À développer » ne signifie pas que l’exécution est déjà disponible.</p></div>`}
@@ -338,9 +323,8 @@ function agentsPage(){
     +'<td>'+e(agent.group_name)+'</td><td>'+labelStatus(agent.status)+'</td>'
     +'<td><span class="hint">Base intégrée</span>'
     +(agent.platform==='linux'&&agent.modules?.proxmox?'<span class="chip tag">Proxmox</span>':'')
-    +(agent.platform==='linux'&&agent.modules?.pra?'<span class="chip tag">PRA préparatoire</span>':'')
     +'<div class="muted tinytext">'+(agent.modules_in_sync?'Appliqué · révision '+e(agent.modules_revision):'En attente / agent ancien ou hors ligne')+'</div>'
-    +(agent.modules_status?.pra?'<small class="hint">PRA local : '+e(agent.modules_status.pra)+'</small>':'')+'</td>'
+    +'</td>'
     +'<td>'+(Number.isFinite(agent.cpu_percent)?e(agent.cpu_percent.toFixed(1))+' %':'—')+'</td>'
     +'<td>'+(Number.isFinite(agent.memory_mb)?e(agent.memory_mb.toFixed(1))+' Mio':'—')+'</td>'
     +'<td>'+dt(agent.last_seen)+'</td>'
@@ -372,38 +356,25 @@ function agentsPage(){
   +' Les agents Windows actuels fonctionnent sous SYSTEM : leur durcissement doit être renforcé avant une généralisation sur les serveurs critiques.</div>';
 }
 function openAgentModulesForm(agentId){
- const a=(state.agents||[]).find(x=>x.id===Number(agentId));
- if(!a)return toast('Agent introuvable',false);
- if(a.revoked||a.uninstalled_at)return toast('Agent révoqué ou désinstallé',false);
- const site=(state.drSites||[]).find(x=>(x.agents||[]).some(y=>y.id===a.id));
- const siteLine=site?e(site.name)+' · '+e(site.role)+' · '+(site.datacenters||[]).length+' cluster(s)'
-                    :'Aucun site rattaché — associer cet agent dans DC Proxmox → Sites PRA';
- const canInfra=a.platform==='linux';
- const module=(key,label,desc,on,disabled=false)=>
-   '<label class="agent-module-choice"><input type="checkbox" name="'+key+'" '+(on?'checked ':'')+(disabled?'disabled ':'')+'>'
-   +'<span><strong>'+label+'</strong><small>'+desc+'</small></span></label>';
- const m=a.modules||{standard:true,proxmox:false,pra:false};
- const form='<form id="agentModulesForm" data-id="'+a.id+'">'
-  +'<div class="notice">Un seul agent installé par machine. Les modules sont attribués par la console puis appliqués au prochain contact HTTPS de l’agent.'
-  +' Un agent ancien ou hors ligne reste en attente ; ce formulaire ne lance aucune VM.</div>'
-  +'<p><b>Agent :</b> '+e(a.name)+' · '+e(a.platform)+' · '+e(a.hostname||'—')+'</p>'
-  +'<p><b>Site :</b> '+siteLine+'</p>'
-  +'<div class="agent-module-choices">'
-  +'<div class="notice">Base Standard intégrée à tous les agents ; aucune activation séparée nécessaire.</div>'
-  +(canInfra?module('proxmox','Proxmox','Association au site et aux clusters ; API Proxmox toujours côté console',m.proxmox)
-    +module('pra','PRA — préparation passive','Surveillance locale uniquement : aucune réplication ni bascule VM',m.pra)
-    :'<div class="notice">Agent Windows : uniquement le module Standard pour étendre les actions des workflows (scripts PowerShell, processus et services). Aucun rôle Proxmox ou PRA.</div>')
-  +'</div>'
-  +'<div class="notice"><b>État réel :</b> '
-  +e(a.modules_in_sync?'Configuration appliquée':'Configuration pas encore confirmée')
-  +' · révision souhaitée '+e(a.modules_revision)
-  +' · version appliquée '+e(a.modules_applied_revision)
-  +' · service PRA : '+e(a.modules_status?.pra||'Non remonté')+'</div>'
-  +'<div class="tool-row"><button class="btn primary" type="submit">Enregistrer les modules</button>'
-  +'<button class="btn" type="button" data-action="modal-close">Annuler</button></div></form>';
- modal('Modules de '+e(a.name),form,'',true);
+  const a=(state.agents||[]).find(x=>x.id===Number(agentId));
+  if(!a)return toast('Agent introuvable',false);
+  if(a.revoked||a.uninstalled_at)return toast('Agent révoqué ou désinstallé',false);
+  const m=a.modules||{standard:true,proxmox:false};
+  const form='<form id="agentModulesForm" data-id="'+a.id+'">'
+    +'<p><b>Agent :</b> '+e(a.name)+' · '+e(a.platform)+' · '+e(a.hostname||'—')+'</p>'
+    +'<div class="notice">L’agent Standard exécute les tâches et workflows. '
+    +'L’intégration Proxmox est conservée pour l’inventaire et les actions demandées explicitement.</div>'
+    +'<div class="agent-module-choices">'
+    +'<label class="agent-module-choice"><input type="checkbox" checked disabled><span><strong>Standard</strong><small>Obligatoire</small></span></label>'
+    +(a.platform==='linux'?'<label class="agent-module-choice"><input type="checkbox" name="proxmox" '
+      +(m.proxmox?'checked':'')+'><span><strong>Proxmox</strong><small>Inventaire et intégrations de tâches</small></span></label>'
+      :'<div class="notice">Agent Windows : tâches et scripts PowerShell uniquement.</div>')
+    +'</div><p class="hint">Révision souhaitée : '+e(a.modules_revision)+' · appliquée : '
+    +e(a.modules_applied_revision)+'</p>'
+    +'<div class="tool-row"><button class="btn primary" type="submit">Enregistrer</button>'
+    +'<button class="btn" type="button" data-action="modal-close">Annuler</button></div></form>';
+  modal('Modules de '+e(a.name),form,'',true);
 }
-
 function openAgentUninstallForm(id){
  const a=(state.agents||[]).find(item=>item.id===Number(id));
  if(!a)return toast('Agent introuvable',false);
@@ -465,11 +436,10 @@ function agentBatchPanel(){
   const stateLabel=batch.status==='success'?'Terminé':batch.status==='completed_with_errors'?'Terminé avec erreurs':batch.status==='interrupted'?'Interrompu':'En cours';
   const rows=batch.targets.map(t=>'<div class="agent-batch-host"><strong>'+e(t.host)+':'+e(t.port)+'</strong><span class="status '+e(t.status)+'">'+e(statusName[t.status]||t.status)+'</span>'
    +(t.error?'<small class="hint">'+e(t.error)+'</small>':'')+'</div>').join('');
-  const planName=batch.dr_plan_name||'';
   const scope=batch.datacenter_name
-   ?'<small class="hint">'+(planName?'PRA : '+e(planName)+' · ':'PRA non classé · ')+e(batch.datacenter_name)+'</small>'
-   :'<small class="hint">Déploiement générique (hors groupe PRA)</small>';
-  return '<details class="agent-batch"><summary><strong>Lot #'+e(batch.id)+'</strong>'+scope+'<span class="dr-batch-summary">'+labelStatus(batch.status)+' · '+e(batch.done)+'/'+e(batch.total)+' · '+e(batch.success)+' réussis</span></summary>'
+   ?'<small class="hint">'+'Cluster Proxmox : '+e(batch.datacenter_name)+'</small>'
+   :'<small class="hint">Déploiement générique</small>';
+  return '<details class="agent-batch"><summary><strong>Lot #'+e(batch.id)+'</strong>'+scope+'<span class="batch-summary">'+labelStatus(batch.status)+' · '+e(batch.done)+'/'+e(batch.total)+' · '+e(batch.success)+' réussis</span></summary>'
    +'<div class="agent-batch-hosts">'+rows+'</div></details>';
  }).join('');
 }
@@ -543,9 +513,7 @@ function renderProxmoxDiscoveryResults(){
   const vmid=item.vmid??'—';
   return '<tr><td>'+e(label)+'</td><td><strong>'+e(item.name||item.vmid||item.id||'—')+'</strong></td>'
     +'<td>'+e(vmid)+'</td><td>'+e(item.node||'—')+'</td><td>'+e(item.status||'—')+'</td>'
-    +'<td>'+(item.type==='qemu'&&Number.isSafeInteger(Number(item.vmid))
-      ?'<div class="tool-row"><button class="btn tiny" data-action="assess-dr" data-id="'+d.dcId+'" data-vmid="'+e(item.vmid)+'">Évaluer PRA</button>'
-        +'<button class="btn tiny primary" data-action="protect-vm-resource" data-id="'+d.dcId+'" data-vmid="'+e(item.vmid)+'">Protéger</button></div>':'')
+    +'<td>—</td></tr>';
     +'</td></tr>';
  }).join('');
  $('#proxmoxDiscoveryTable').innerHTML='<table class="proxmox-discovery-table"><thead><tr>'
@@ -574,497 +542,8 @@ function datacenters(){
    +'<div class="form-grid"><label class="field"><span>Rechercher parmi '+list.length+' serveurs et clusters</span>'
    +'<input id="proxmoxDcSearch" placeholder="Nom, FQDN, URL…"></label></div>'
    +'<div class="workflow-grid proxmox-grid">'+(cards||empty('Aucun Proxmox enregistré','Ajoute un cluster ou un serveur depuis cette page.'))+'</div>'
-    +renderDRSitesPanel()
    +'<div class="notice">Chaque cluster dévoile ses nœuds et VM via la découverte. Les tokens restent chiffrés dans le coffre. '
    +'La vérification TLS est activée par défaut ; une exception est possible sur chaque fiche Proxmox pour les certificats autosignés. Les actions sensibles restent soumises à des permissions et validations distinctes.</div>';
-}
-
-
-/* A protected VM can run a disposable LAB copy; actual promotion remains
-   blocked until independent fencing and witness controls are proven. */
-function protectedVMsPage(){
- if(!roleAdmin())return title('VM protégées PRA','Administration uniquement.');
- const plans=state.drPlans||[],all=state.drProtectedVMs||[];
- const selected=state.drVMPlanFilter||'all';
- const current=selected==='all'?all:all.filter(x=>String(x.plan_id)===String(selected));
- const tableRows=current.map(vm=>{
-  const last=vm.last_check||{};
-  return '<tr><td><button class="text-btn" data-action="dr-vm-lvm-lab-open" data-id="'+vm.id+'" title="Ouvrir le diagnostic PRA">'+e(vm.source_name||'VM #'+vm.source_vmid)+'</button>'
-   +'<div class="muted tinytext">Protection OrigamiTasks #'+e(vm.id)+'</div>'
-   +'<div class="muted tinytext">VMID '+e(vm.source_vmid)+' · '+e(vm.source_node)+'</div></td>'
-   +'<td><b>'+e(vm.plan_name)+'</b><div class="muted tinytext">'+e(vm.source_dc_name)+' / '+e(vm.source_site_name)
-   +' → '+e(vm.target_dc_name)+' / '+e(vm.target_site_name)+'</div></td>'
-   +'<td><button class="text-btn" data-action="dr-vm-lvm-lab-open" data-id="'+vm.id+'" title="Journal de réplication et diagnostic">'+e(vm.replica_name)+'</button>'
-   +'<div class="muted tinytext">'+(vm.lvm_standby_configured?'Disques publiés sur REP_ · boot non validé':'Réplique non encore publiée')+'</div>'
-   +'<div class="muted tinytext">Nom Proxmox : '+e(vm.replica_name.replaceAll('_','-'))+'</div>'
-   +'<div class="muted tinytext">VMID '+e(vm.target_vmid)
-   +' · '+e(vm.target_node)+' · '+e(vm.target_storage)+'</div></td>'
-   +'<td>'+labelStatus(vm.lvm_effective_status==='uncertain'?'failed':vm.state)
-     +(vm.lvm_activation?.status==='uncertain'?'<div class="muted tinytext">Activation bloquée : '+e(vm.lvm_activation.details||'')+'</div>':'')
-     +'<div class="muted tinytext">'+e(vm.interval_minutes)
-     +' min '+(vm.lvm_lab_activated?'(incrémental programmé après amorçage)':'(objectif indicatif)')+'</div>'
-     +(vm.lvm_activation?'<div class="muted tinytext">'+e(vm.lvm_activation.phase)+' · '+e(vm.lvm_activation.details)+'</div>':'')+'</td>'
-   +'<td>'+labelStatus(vm.lvm_lab_latest_run?.status||vm.replication_status)
-     +'<div class="muted tinytext">Dernière copie LVM : '
-     +(vm.lvm_lab_latest_run?.point_at?dt(vm.lvm_lab_latest_run.point_at):(vm.last_successful_sync?dt(vm.last_successful_sync):'aucune'))+'</div>'
-     +'<div class="muted tinytext">Moteur : '+(vm.lvm_lab_latest_run?'QMP → LVM de recette':'QMP → DIR / non configuré')+'</div>'
-   +'<div class="muted tinytext">Validation : '+(vm.lvm_standby_configured?'checkpoint LVM vérifié et attaché, boot non certifié':vm.offline_image_verified?'structurelle DIR, hors ligne':'pas encore certifiée')+'</div>'
-   +'<div class="muted tinytext">'+e(vm.last_replication_run?.details||'')+'</div>'
-   +(vm.lvm_last_completed?'<div class="muted tinytext"><b>Dernière copie LVM réussie :</b> '
-     +e(vm.lvm_last_completed.mode)+' #'+e(vm.lvm_last_completed.id)
-     +' · '+e(vm.lvm_last_completed.point_at?dt(vm.lvm_last_completed.point_at):'date inconnue')+'</div>':'')
-   +(vm.lvm_lab_latest_run?'<div class="muted tinytext"><b>LVM RECETTE :</b> '
-     +labelStatus(vm.lvm_lab_latest_run.status)+' · '+e(vm.lvm_lab_latest_run.mode)
-     +' · '+e(vm.lvm_lab_latest_run.details||'')+'</div>':'')
-   +(vm.lvm_last_publication?'<div class="muted tinytext"><b>REP_ LVM :</b> '
-     +labelStatus(vm.lvm_last_publication.status)+' · '+e(vm.lvm_last_publication.details||'')
-     +'</div>':'')+'</td>'
-   +'<td>'+(last.scenario?labelStatus(last.decision||'BLOCKED')+'<div class="muted tinytext">'
-     +dt(vm.last_check_at)+'</div>':'<span class="muted">Jamais testé</span>')+'</td>'
-   +'<td class="dr-vm-actions">'
-   +'<button class="btn tiny" data-action="dr-vm-preflight" data-id="'+vm.id+'">Tester la réplication</button>'
-   +'<button class="btn tiny" data-action="dr-vm-storage-readiness" data-id="'+vm.id+'">Compatibilité stockage</button>'
-   +'<button class="btn tiny" data-action="dr-vm-recovery-readiness" data-id="'+vm.id+'">Préparation bascule</button>'
-   +(vm.engine==='qmp_live_incremental'?'<button class="btn tiny" data-action="dr-vm-lvm-lab-open" data-id="'+vm.id+'">Réplication LVM</button>':'')
-   +(vm.engine==='pbs_backup_restore'?'<button class="btn tiny primary" data-action="dr-vm-pbs-backup" data-id="'+vm.id+'">Sauvegarder sur PBS</button>':'')
-   +(vm.engine==='qmp_live_incremental'&&!vm.lvm_lab_activated?'<button class="btn tiny" data-action="dr-vm-qmp-preflight" data-id="'+vm.id+'">Prévol QMP</button><button class="btn tiny primary" data-action="dr-vm-qmp-sync" data-id="'+vm.id+'" '+(['queued','running','uncertain'].includes(vm.replication_status)?'disabled':'')+'>Synchroniser à chaud</button>'+(vm.replication_status==='uncertain'?'<button class="btn tiny" data-action="dr-vm-qmp-reconcile" data-id="'+vm.id+'">Réconcilier</button>':''):'')
-   +'<button class="btn tiny" data-action="dr-vm-failover" data-id="'+vm.id+'">Simuler la bascule</button>'
-   +'<button class="btn tiny" data-action="dr-vm-failback" data-id="'+vm.id+'">Simuler le retour</button>'
-   +'<button class="btn tiny" data-action="dr-vm-history" data-id="'+vm.id+'">Historique</button>'
-   +'<button class="btn tiny" data-action="dr-vm-edit" data-id="'+vm.id+'">Modifier</button>'
-   +'<button class="btn tiny" data-action="dr-vm-pause" data-id="'+vm.id+'">'+(vm.state==='paused'?'Reprendre la préparation':'Mettre en pause')+'</button>'
-   +'<button class="btn tiny danger" data-action="dr-vm-delete" data-id="'+vm.id+'">Retirer</button>'
-   +'</td></tr>';
- }).join('');
- return title('VM protégées PRA','Copie QEMU à chaud : DIR ou LVM de recette exclusivement ; bascule réelle désactivée.',
-   '<div class="tool-row"><button class="btn primary" data-action="dr-vm-new">＋ Ajouter une VM</button>'
-   +'<button class="btn" data-action="dr-vm-refresh">↻ Actualiser</button></div>')
-  +'<div class="notice dr-safety-notice"><b>QMP expérimental :</b> une synchronisation approuvée peut créer une VM REP_ arrêtée sur stockage DIR inscriptible ; source toujours allumée. '
-  +'Copie LVM recette : amorçage REP_, copies FULL/incrémentales et publication, avec limite de 8 générations sans rétention automatique. '
-  +'Une vérification QCOW2 hors ligne ne garantit pas le démarrage ni la cohérence applicative. '
-   +'Les tests de bascule et de retour restent des simulations : aucune promotion automatique.</div>'
-  +'<div class="stats-grid dr-vm-stat-grid">'
-  +'<div class="stat-card featured"><span class="label">VM sélectionnées</span><div class="value">'+current.length+'</div><div class="sub">Politiques PRA</div></div>'
-  +'<div class="stat-card"><span class="label">Politiques actives</span><div class="value">'+current.filter(x=>x.state==='planned').length+'</div><div class="sub">Tâches programmées après amorçage</div></div>'
-  +'<div class="stat-card"><span class="label">En pause</span><div class="value">'+current.filter(x=>x.state==='paused').length+'</div><div class="sub">Enregistrements conservés</div></div>'
-  +'<div class="stat-card"><span class="label">Dernières synchros réussies</span><div class="value">'+current.filter(x=>x.lvm_last_completed||x.replication_status==='completed').length+'</div><div class="sub">Sans validation de bascule PRA</div></div></div>'
-  +'<div class="panel"><div class="panel-title"><h2>Inventaire des VM sélectionnées</h2>'
-  +'<div class="tool-row"><label class="field">Groupe PRA'
-  +'<select id="drVMPlanFilter">'+option([['all','Tous les groupes'],...plans.map(p=>[p.id,p.name])],selected)+'</select>'
-  +'</label></div></div>'
-  +'<div class="table-wrap"><table><thead><tr><th>VM source</th><th>Périmètre</th>'
-  +'<th>Réplique prévue</th><th>État</th><th>Réplication</th><th>Dernier test</th><th>Actions</th></tr></thead>'
-  +'<tbody>'+(tableRows||'<tr><td colspan="7">Aucune VM sélectionnée dans ce groupe. '
-    +'Ajoute manuellement une VM après découverte des clusters.</td></tr>')+'</tbody></table></div></div>';
-}
-function drVMClusters(planId,role){
- const sites=(state.drSites||[]).filter(s=>s.plan_id===Number(planId)&&s.role===role);
- return sites.flatMap(s=>(s.datacenters||[]).map(d=>({
-  id:d.id,name:d.name+' · '+s.name,site:s.name
- })));
-}
-function openProtectedVMWizard(existingId=null,preselectDC=null,preselectVMID=null,preselectPlan=null){
- const current=(state.drProtectedVMs||[]).find(x=>x.id===Number(existingId));
- const groups=(state.drPlans||[]).filter(p=>
-  drVMClusters(p.id,'primary').length&&drVMClusters(p.id,'standby').length);
- if(!groups.length)return toast('Créer d’abord un groupe PRA avec un cluster principal et un cluster secours.',false);
- const site=(state.drSites||[]).find(s=>(s.datacenters||[]).some(d=>d.id===Number(preselectDC)));
- const planId=current?.plan_id||preselectPlan||site?.plan_id||Number(groups[0].id);
- const src=drVMClusters(planId,'primary');
- const dst=drVMClusters(planId,'standby');
- if(!src.length||!dst.length)return toast('Les deux sites du groupe PRA doivent être configurés.',false);
- const sourceId=current?.source_dc_id||(src.find(x=>x.id===Number(preselectDC))||src[0]).id;
- const targetId=current?.target_dc_id||dst[0].id;
- state.drVMWizard={existingId:current?.id||null,
-                   preselectVMID:current?.source_vmid||preselectVMID||null};
- const body='<form id="drVMSourceForm"><div class="notice">Étape 1 — choisir le groupe PRA et deux clusters de sites différents. '
-  +'Les VM et stockages seront ensuite lus directement dans les API Proxmox.</div>'
-  +'<div class="form-grid">'
-  +selectField('Groupe PRA','dr_vm_plan',groups.map(p=>[p.id,p.name]),planId)
-  +selectField('Cluster principal','dr_vm_source_dc',src.map(x=>[x.id,x.name]),sourceId)
-  +selectField('Cluster secours','dr_vm_target_dc',dst.map(x=>[x.id,x.name]),targetId)
-  +'</div><div class="tool-row"><button class="btn primary" type="submit">Découvrir les VM et stockages</button>'
-  +'<button class="btn" data-action="modal-close" type="button">Annuler</button></div></form>';
- modal(current?'Modifier la protection de VM #'+current.source_vmid:'Ajouter une VM protégée',body,'',true);
-}
-async function openProtectedVMConfig(planId,sourceDC,targetDC){
- const r=await api('/dr/vms/options?plan_id='+Number(planId)
-    +'&source_dc_id='+Number(sourceDC)+'&target_dc_id='+Number(targetDC));
- state.drVMOptions=r;
- const current=(state.drProtectedVMs||[]).find(x=>x.id===state.drVMWizard?.existingId);
- const vmid=current?.source_vmid||Number(state.drVMWizard?.preselectVMID)||r.vms[0]?.vmid;
- if(!r.vms.length)throw Error('Aucune VM QEMU n’a été découverte sur le cluster principal.');
- const src= r.vms.find(x=>x.vmid===vmid)||r.vms[0];
- const candidate=current?.target_vmid||src.vmid;
- const occupied=new Set(r.target_vmids_in_use);
- let targetDefault=candidate;
- if(!current&&occupied.has(candidate)){
-  targetDefault=Math.max(100,candidate);
-  while(occupied.has(targetDefault)&&targetDefault<999999999)targetDefault++;
-  if(occupied.has(targetDefault))throw Error('Aucun VMID libre disponible sur la destination.');
- }
- const nodes=r.target_nodes.filter(x=>x.status==='online');
- const pools=r.target_storages.filter(x=>x.images);
- if(!nodes.length||!pools.length)throw Error('Aucun nœud en ligne ou stockage cible compatible VM détecté.');
- const labCompatible=pools.some(x=>x.type==='lvm'&&x.snapshot_as_volume_chain);
- const defaultEngine=labCompatible&&src.status==='running'?'qmp_live_incremental':'planning_only';
- const engines=[['planning_only','Préparation / simulation uniquement'],
-   ['qmp_live_incremental','QEMU à chaud : DIR ou LVM de recette compatible'],
-   ['offline_copy','Copie à froid (non disponible)'],
-   ['pbs_backup_restore','PBS : sauvegarde réelle manuelle (restauration à intégrer)']];
- const body='<form id="drVMConfigForm" data-id="'+(current?.id||'')+'">'
-  +'<div class="notice"><b>Étape 2 — Choisir la VM à protéger.</b> Pour un stockage LVM de recette compatible, '
-  +'l’activation crée REP_ puis lance la première copie FULL à chaud sans autre commande. '
-  +'La réplique reste arrêtée et sans réseau ; aucune bascule de production n’est autorisée.</div>'
-  +'<p class="hint"><b>Source :</b> '+e(r.source_name)+' → <b>Destination :</b> '+e(r.target_name)
-  +' · '+e(r.source_vm_total??r.vms.length)+' VM QEMU visibles'
-  +' · '+e(r.source_lxc_excluded??0)+' conteneur(s) LXC exclus. Si des VM manquent, contrôler les ACL du token Proxmox sur le cluster.</p>'
-  +'<div class="form-grid">'
-  +'<label class="field"><span>Rechercher une VM (nom ou VMID)</span><input id="praVMSearch" placeholder="Rechercher parmi '+e(r.vms.length)+' VM..." autocomplete="off"></label>'
-  +selectField('VM source (ordre alphabétique)','source_vmid',
-    [...r.vms].sort((a,b)=>a.name.localeCompare(b.name,'fr',{sensitivity:'base',numeric:true})).map(v=>[v.vmid,v.name+' — #'+v.vmid+' · '+v.node+' ['+v.status+']']),src.vmid)
-  +field('VMID cible réservé pour REP_','target_vmid',targetDefault,'number')
-  +'<div class="tool-row"><button class="btn tiny" type="button" data-action="dr-vm-check-vmid">Vérifier VMID sur Proxmox</button><span id="praVMIDStatus" class="hint">Vérification en temps réel disponible</span></div>'
-  +selectField('Nœud Proxmox cible','target_node',
-    nodes.map(x=>[x.name,x.name]),current?.target_node||nodes[0].name)
-  +selectField('Stockage cible','target_storage',
-    pools.map(x=>[x.storage,x.storage+' · '+x.type+(x.shared?' (partagé)':'')+
-      (x.snapshot_as_volume_chain?' · chaînes QCOW2 (preview; adaptateur PRA indisponible)':'')+
-      (x.qmp_receiver_available?' · cible pilote QMP DIR':'')]),
-    current?.target_storage||(labCompatible?pools.find(x=>x.type==='lvm'&&x.snapshot_as_volume_chain)?.storage:pools[0].storage))
-  +selectField('Moteur de réplication','engine',engines,current?.engine||defaultEngine)
-  +(current?'':'<label class="field"><span>Amorçage automatique (recette LVM uniquement)</span><select name="activate_lab">'+(labCompatible&&src.status==='running'
-       ?'<option value="yes">Créer REP_ puis lancer une copie FULL à chaud</option><option value="no">Ne pas lancer (planification uniquement)</option>'
-       :'<option value="no">Ne pas lancer (planification uniquement)</option><option value="yes">Créer REP_ puis lancer une copie FULL à chaud (stockage LVM requis)</option>')+'</select></label>'
-    +'<label class="field"><span>Confirmation pour écriture sur stockage de RECETTE</span><input name="lab_confirmation" autocomplete="off" placeholder="DISPOSABLE-LAB-ONLY"></label>')
-  +'<label class="field"><span>Référence / ticket PRA (facultatif)</span><input name="reference" maxlength="80" value="'+e(current?.reference||'')+'" placeholder="Ex. REDMINE-40230"></label>'
-  +'<label class="field"><span>Commentaire de protection (facultatif)</span><input name="protection_note" maxlength="240" value="'+e(current?.protection_note||'')+'" placeholder="Description de cette protection"></label>'
-  +selectField('Fréquence automatique après amorçage','interval_minutes',
-    [[15,'15 minutes'],[30,'30 minutes'],[60,'1 heure'],[240,'4 heures'],
-     [720,'12 heures'],[1440,'24 heures']],
-    current?.interval_minutes||60)+'</div>'
-  +'<p class="hint">Noms cibles : REP_&lt;nom de VM&gt;. Un VMID libre est proposé automatiquement. '
-  +'Confirmer la recette LAB-ONLY pour démarrer les opérations réelles sur la destination. '
-  +'Les incrémentaux LVM allouent des volumes épais : la planification s’arrête à la limite '
-  +'de sécurité sans rétention validée.</p>'
-  +'<div class="tool-row"><button class="btn primary" type="submit">Enregistrer la protection</button>'
-  +'<button type="button" class="btn" data-action="modal-close">Annuler</button></div></form>';
- modal('VM protégée · '+e(r.source_name)+' → '+e(r.target_name),body,'',true);
-}
-function showProtectedVMTest(report){
- const rows=(report.checks||[]).map(x=>
-  '<tr><td>'+e(x.name)+'</td><td>'+labelStatus(x.pass?'success':'failed')+'</td><td>'+e(x.detail)+'</td></tr>').join('');
- modal('Test PRA · VM #'+e(report.vmid)+' · '+e(report.scenario),
-  '<div class="notice error"><b>Décision : '+e(report.decision)+'.</b> '+e(report.conclusion)
-   +' Aucune copie de disque, aucun arrêt ni démarrage de VM.</div>'
-  +'<div class="tool-row"><span class="chip">Préfixe cible : '+e(report.replica_name)+'</span>'
-  +'<span class="chip">Source : '+e(report.source_status)+'</span></div>'
-  +'<div class="table-wrap"><table><thead><tr><th>Contrôle</th><th>État</th><th>Constat</th></tr></thead>'
-  +'<tbody>'+rows+'</tbody></table></div>'
-  +'<p class="hint">'+e(report.next_step)+'</p>',
-  '<button class="btn primary" data-action="modal-close">Fermer</button>',true);
-}
-async function openPRALvmLabPanel(vmId){
- const vm=(state.drProtectedVMs||[]).find(x=>x.id===Number(vmId));
- if(!vm)return toast('Protection VM introuvable',false);
- const history=(await api('/dr/vms/'+vmId+'/lvm-lab/runs')).items||[];
- let activations=[],scheduleEvents=[],bootTests=[],publications=[],stepHistory=[],guestEvidence=[];
- try{publications=(await api('/dr/vms/'+vmId+'/lvm-lab/publications')).items||[]}
- catch(ex){ /* The history remains accessible for older controllers. */ }
- try{activations=(await api('/dr/vms/'+vmId+'/lvm-lab/activations')).items||[]}
- catch(ex){ /* The history remains accessible for older controllers. */ }
- try{stepHistory=(await api('/dr/vms/'+vmId+'/lvm-lab/steps')).items||[]}
- catch(ex){ /* The history remains accessible for older controllers. */ }
- try{scheduleEvents=(await api('/dr/vms/'+vmId+'/lvm-lab/schedule-events')).items||[]}
- catch(ex){ /* The history remains accessible for older controllers. */ }
- try{bootTests=(await api('/dr/vms/'+vmId+'/lvm-lab/boot-tests')).items||[]}
- catch(ex){ /* The history remains accessible for older controllers. */ }
- try{guestEvidence=(await api('/dr/vms/'+vmId+'/lvm-lab/guest-evidence')).items||[]}
- catch(ex){ /* The history remains accessible for older controllers. */ }
- let pre=null,preError='';
- try{pre=await api('/dr/vms/'+vmId+'/lvm-lab/preflight')}
- catch(ex){preError=ex.message}
- const rows=history.map(x=>'<tr><td>'+e('#'+x.id)+'</td><td>'+labelStatus(x.status)
-   +'</td><td>'+e(x.mode)+'</td><td>'+e(x.point_at?dt(x.point_at):'—')
-   +'</td><td>'+e(x.details||'')+(x.test_vmid?' · clone VMID '+e(x.test_vmid):'')+'</td></tr>').join('');
- const running=history.some(x=>['queued','running','uncertain'].includes(x.status));
- const writable=Boolean(pre && pre.source_running && pre.target_stopped
-   && !pre.retention_blocked) && !running;
- const latestCopy=history.find(x=>['full','incremental'].includes(x.mode));
- const restoreReady=writable&&Boolean(pre?.checkpoint)
-   &&latestCopy?.status==='completed'&&latestCopy?.checkpoint_token===pre.checkpoint;
- const restoredClone=history.find(x=>x.mode==='restore'&&x.status==='completed'
-   &&x.checkpoint_token===pre?.checkpoint);
- const bootTestActive=bootTests.some(x=>['queued','running','uncertain'].includes(x.status));
- const canTestBoot=restoreReady&&Boolean(restoredClone)&&!bootTestActive;
- const targetLabel=pre?'Source VM #'+e(pre.source_vmid)+' ON → cible VM #'+e(pre.target_vmid)
-   +' OFF · '+e(pre.destination_storage):'Connexion des nœuds non validée';
- const canPrepare=vm.engine==='qmp_live_incremental' && !running
-   && !activations.some(x=>['queued','running','uncertain'].includes(x.status));
- const canActivate=vm.engine==='qmp_live_incremental'&&vm.state==='planned'
-   &&activations.length===0&&!running;
- const canResumeSource=Boolean(activations[0]?.status==='uncertain'
-   &&activations[0]?.phase==='blocked'&&!activations[0]?.replication_run_id
-   &&String(activations[0]?.details||'').includes('source_probe')
-   &&history.length===0);
- const canResumeOwned=Boolean(activations[0]?.status==='uncertain'
-   &&activations[0]?.phase==='blocked'&&!activations[0]?.replication_run_id
-   &&String(activations[0]?.details||'').includes('LAB target VM must exist, be stopped and have exclusive VMID')
-   &&history.length===0);
- const canRetryProvision=Boolean(activations[0]?.status==='uncertain'
-   &&activations[0]?.phase==='blocked'&&!activations[0]?.replication_run_id
-   &&/LiveReplicationError\s*:\s*Échec commande agent PRA\s*:\s*lvm_lab_prepare_standby/.test(
-      String(activations[0]?.details||''))&&history.length===0);
- const canRetryAuthorizationBug=Boolean(activations[0]?.status==='uncertain'
-   &&activations[0]?.phase==='blocked'&&!activations[0]?.replication_run_id
-   &&/LiveReplicationError\s*:\s*Action PRA non autorisée/.test(String(activations[0]?.details||''))
-   &&history.length===0);
- const activation=activations[0]||null;
- const content='<div class="panel"><h3>Diagnostic de la protection #'+e(vm.id)+'</h3>'
-   +'<p><b>Source : </b>'+e(vm.source_name)+' (#'+e(vm.source_vmid)+') sur '+e(vm.source_node)
-   +' → <b>Secours :</b> '+e(vm.replica_name)+' (#'+e(vm.target_vmid)+') sur '+e(vm.target_node)
-   +' · nom Proxmox : '+e(vm.replica_name.replaceAll('_','-'))+'</p>'
-   +'<p><b>Phase :</b> '+e(activation?.phase||'non démarrée')+' · <b>État :</b> '
-   +labelStatus(activation?.status||'not_configured')+'</p>'
-   +(activation?.details?'<div class="notice '+(activation.status==='uncertain'?'error':'')+'">'+e(activation.details)+'</div>':'')
-   +'<p class="hint">Référence : '+e(vm.reference||'—')+' · Commentaire : '+e(vm.protection_note||'—')+'</p></div>'
-   +'<div class="notice error"><b>RECETTE UNIQUEMENT : vraies écritures sur LVM.</b> '
-   +'La cible doit porter ORIGAMITASKS_LAB_ONLY, être arrêtée, sans carte réseau et avec onboot=0. '
-   +'Chaque transfert alloue de nouveaux volumes logiques épais, sans suppression automatique. '
-   +'Aucune bascule ni aucun démarrage automatique.</div>'
-   +'<p><b>'+targetLabel+'</b></p>'
-   +'<div class="tool-row"><button class="btn primary" data-action="dr-vm-lvm-lab-activate" data-id="'+vmId+'" '
-   +(canActivate?'':'disabled')+'>Activer la protection (REP_ + première copie FULL)</button>'
-   +(canRetryAuthorizationBug?'<button class="btn primary" data-action="dr-vm-lvm-lab-retry-allowlist" data-id="'+vmId+'">Relancer après correction du refus local</button>':'')
-   +(canRetryProvision?'<button class="btn primary" data-action="dr-vm-lvm-lab-reconcile-provision" data-id="'+vmId+'">Vérifier le VMID cible et reprendre la préparation</button>':'')
-   +(canResumeOwned?'<button class="btn primary" data-action="dr-vm-lvm-lab-resume-owned" data-id="'+vmId+'">Vérifier REP_ existante et reprendre la copie FULL</button>':'')
-   +'<button class="btn" data-action="dr-vm-lvm-lab-diagnose-generation" data-id="'+vmId+'">Inspecter la génération LVM (lecture seule)</button>'
-   +'<button class="btn" data-action="dr-vm-lvm-lab-diagnose-source" data-id="'+vmId+'">Diagnostiquer QMP source (lecture seule)</button>'
-   +'<button class="btn" data-action="dr-vm-lvm-network-preview" data-id="'+vmId+'">Prévisualiser le réseau de secours</button>'
-   +(canResumeSource?'<button class="btn primary" data-action="dr-vm-lvm-lab-resume-source" data-id="'+vmId+'">Vérifier la source et reprendre la copie FULL</button>':'')
-   +'<button class="btn" data-action="dr-vm-lvm-lab-diagnose" data-id="'+vmId+'">Diagnostiquer Proxmox (lecture seule)</button>'
-   +'<button class="btn" data-action="dr-vm-lvm-lab-prepare" data-id="'+vmId+'" '
-   +(canPrepare?'':'disabled')+'>Préparer seulement la VM de secours</button></div>'
-   +'<p class="hint">OrigamiTasks vérifie le VMID sur le cluster cible, prépare une VM REP_ arrêtée, sans réseau ni disque, et applique les marqueurs de protection. Aucune commande manuelle.</p>'
-   +(!pre&&(canRetryAuthorizationBug||canRetryProvision)?'<p class="hint">Le prévol de copie requiert REP_ créée. '
-     +'Ne pas lancer une copie FULL manuellement : vérifier d’abord l’état de la création de secours via la reprise contrôlée.</p>':'')
-   +(pre?'<p class="hint">Disques : '+e((pre.disk_slots||[]).join(', '))
-      +' · Espace libre : '+e(Math.round(pre.available_bytes/1073741824))+' Gio'
-      +' · Dernier checkpoint : '+e(pre.checkpoint||'aucun')+'</p>'
-      +'<div class="notice '+(pre.retention_blocked?'error':'')+'"><b>Rétention LVM : '
-      +e(pre.generation_count??'?')+' / '+e(pre.retention_limit??'?')+' générations</b>'
-      +(pre.retention_blocked?' — plafond atteint : nouvelle copie bloquée avant allocation. '
-         +'Aucune suppression ou consolidation automatique de volume n’est autorisée.'
-         :' · Contrôle de rétention actif.')+'</div>'
-      :'<div class="notice error"><b>Prévol bloqué :</b> '+e(preError)+'</div>')
-   +'<label class="field"><span>Confirmer exactement DISPOSABLE-LAB-ONLY</span>'
-   +'<input id="praLvmLabConfirmation" autocomplete="off" placeholder="DISPOSABLE-LAB-ONLY"></label>'
-   +'<div class="tool-row">'
-   +'<button class="btn primary" data-action="dr-vm-lvm-lab-run" data-id="'+vmId+'" data-mode="full" '
-   +(writable?'':'disabled')+'>Copie complète à chaud</button>'
-   +'<button class="btn" data-action="dr-vm-lvm-lab-run" data-id="'+vmId+'" data-mode="incremental" '
-   +((writable&&pre?.checkpoint)?'':'disabled')+'>Synchronisation incrémentale</button>'
-   +'<button class="btn" data-action="dr-vm-lvm-lab-open" data-id="'+vmId+'">Actualiser</button>'
-   +'</div>'
-   +'<h3>Préparer un clone indépendant pour un test de restauration</h3>'
-   +'<p class="hint">Crée une nouvelle VM PRA_TEST_ arrêtée, avec ses propres LV aplatis, '
-   +'sans interface réseau. Un test QEMU séparé peut le démarrer puis l’arrêter automatiquement ; cela ne vérifie pas le système invité.</p>'
-   +'<label class="field"><span>VMID Proxmox libre pour le clone</span>'
-   +'<input id="praLvmLabCloneVMID" type="number" min="100" step="1" placeholder="Ex. 4301"></label>'
-   +'<div class="tool-row"><button class="btn" data-action="dr-vm-lvm-lab-restore" data-id="'+vmId+'" '
-   +(restoreReady?'':'disabled')+'>Préparer un clone isolé (arrêté)</button>'
-   +'<button class="btn" data-action="dr-vm-lvm-lab-test-boot" data-id="'+vmId+'" data-restore-run="'+e(restoredClone?.id||'')+'" '
-   +(canTestBoot?'':'disabled')+'>Tester le démarrage du clone (isolé)</button></div>'
-   +'<div class="table-wrap"><table><thead><tr><th>Test</th><th>Clone</th><th>État</th><th>Journal</th></tr></thead><tbody>'
-   +(bootTests.map(x=>'<tr><td>#'+e(x.id)+'</td><td>VMID '+e(x.test_vmid)+'</td><td>'+labelStatus(x.status)+'</td><td>'+e(x.details)+'</td></tr>').join('')
-     ||'<tr><td colspan="4">Aucun test de démarrage QEMU</td></tr>')+'</tbody></table></div>'
-   +'<h3>Validation de connexion au système restauré (observation humaine)</h3>'
-   +'<p class="hint">Si tu as réellement ouvert une session sur la console d’un clone isolé, enregistre ce contrôle. '
-   +'Il n’atteste pas les services applicatifs, le démarrage réseau, le fencing ou une bascule réelle. '
-   +'La preuve est rattachée au checkpoint exact du clone, et non aux copies ultérieures.</p>'
-   +'<label class="field"><span>Clone restauré</span><select id="praGuestEvidenceRestore">'
-   +option(history.filter(x=>x.mode==='restore'&&x.status==='completed').map(x=>[x.id,
-       'Clone #'+x.test_vmid+' · restauration #'+x.id+' · '+String(x.checkpoint_token||'').slice(0,12)]),
-       restoredClone?.id||'')+'</select></label>'
-   +'<label class="field"><span>Compte et vérification effectuée (sans mot de passe)</span>'
-   +'<input id="praGuestEvidenceNote" maxlength="400" placeholder="Ex. Console Proxmox : connexion root, shell opérationnel"></label>'
-   +'<label class="field"><span>Confirmer exactement OS-LOGIN-VERIFIED</span>'
-   +'<input id="praGuestEvidenceConfirm" autocomplete="off" placeholder="OS-LOGIN-VERIFIED"></label>'
-   +'<div class="tool-row"><button class="btn" data-action="dr-vm-lvm-record-os-login" data-id="'+vmId+'" '
-   +(history.some(x=>x.mode==='restore'&&x.status==='completed')?'':'disabled')
-   +'>Enregistrer le démarrage OS vérifié</button></div>'
-   +'<div class="table-wrap"><table><thead><tr><th>Date</th><th>Clone</th><th>Contrôle</th><th>Opérateur</th></tr></thead><tbody>'
-   +(guestEvidence.map(x=>'<tr><td>'+e(dt(x.created_at))+'</td><td>VMID '+e(x.test_vmid)
-       +'</td><td>'+e(x.note)+'</td><td>'+e(x.actor)+'</td></tr>').join('')
-     ||'<tr><td colspan="4">Aucune connexion OS observée et enregistrée</td></tr>')
-   +'</tbody></table></div>'
-   +'<h3>Publication de la réplique REP_</h3>'
-   +'<p class="hint">Les volumes vérifiés sont attachés à la configuration Proxmox de REP_ arrêtée. '
-   +'Ce contrôle ne certifie pas le démarrage de la VM ni une bascule réelle.</p>'
-   +'<div class="table-wrap"><table><thead><tr><th>Date</th><th>État</th><th>Journal</th></tr></thead><tbody>'
-   +(publications.map(x=>'<tr><td>'+e(dt(x.updated_at))+'</td><td>'+labelStatus(x.status)
-      +'</td><td>'+e(x.details)+'</td></tr>').join('')
-      ||'<tr><td colspan="3">Aucune publication de disque LVM</td></tr>')+'</tbody></table></div>'
-   +'<h3>Débogage : étapes de la protection</h3>'
-   +'<div class="table-wrap"><table><thead><tr><th>Heure</th><th>Étape</th><th>Diagnostic</th></tr></thead><tbody>'
-   +(stepHistory.map(x=>'<tr><td>'+e(dt(x.created_at))+'</td><td>'+e(x.action.replace('pra.lvm.lab.activation.',''))+'</td><td>'+e(x.detail)+'</td></tr>').join('')
-       ||'<tr><td colspan="3">Aucune étape reçue</td></tr>')+'</tbody></table></div>'
-   +'<h3>Journal d’activation de la protection</h3>'
-   +'<div class="table-wrap"><table><thead><tr><th>Activation</th><th>État</th><th>Étape</th><th>Journal</th></tr></thead><tbody>'
-   +(activations.map(x=>'<tr><td>#'+e(x.id)+'</td><td>'+labelStatus(x.status)+'</td><td>'+e(x.phase)+'</td><td>'+e(x.details)
-     +(x.replication_run_id?' · Copie #'+e(x.replication_run_id)+': '+e(x.replication_details||x.replication_status||'en cours'):'')+'</td></tr>').join('')
-     ||'<tr><td colspan="4">Aucune activation automatique</td></tr>')+'</tbody></table></div>'
-   +'<h3>Journal de planification incrémentale</h3>'
-   +'<p class="hint">Intervalle configuré : '+e(vm.interval_minutes)+' min après la dernière copie terminée. '
-   +'Aucune reprise automatique si le bitmap, les volumes ou les checkpoints sont incertains. '
-   +'Une vérification structurelle ne garantit pas un démarrage.</p>'
-   +'<div class="table-wrap"><table><thead><tr><th>Date</th><th>État</th><th>Journal</th></tr></thead><tbody>'
-   +(scheduleEvents.map(x=>'<tr><td>'+e(dt(x.created_at))+'</td><td>'+labelStatus(x.status)
-      +'</td><td>'+e(x.detail)+'</td></tr>').join('')
-     ||'<tr><td colspan="3">Aucune synchronisation planifiée exécutée</td></tr>')+'</tbody></table></div>'
-   +'<h3>Historique des copies LVM de recette</h3>'
-   +'<div class="table-wrap"><table><thead><tr><th>Run</th><th>État</th><th>Mode</th><th>Point</th><th>Diagnostic</th>'
-   +'</tr></thead><tbody>'+(rows||'<tr><td colspan="5">Aucune copie lancée</td></tr>')+'</tbody></table></div>'
-   +(running?'<div class="notice error"><b>Une copie est en cours ou incertaine.</b> '
-     +'Aucune reprise automatique ni suppression des LV. Vérifier les QMP/NBD et le journal du nœud cible.</div>':'');
- modal('Réplication QMP → LVM de recette · VM #'+e(vm.source_vmid),
-       content,'<button class="btn" data-action="modal-close">Fermer</button>',true);
-}
-
-async function openProtectedVMHistory(vmId){
- const item=(state.drProtectedVMs||[]).find(x=>x.id===vmId);
- const rows=(await api('/dr/vms/'+vmId+'/tests')).items;
- const syncs=(item?.engine==='qmp_live_incremental'?(await api('/dr/vms/'+vmId+'/replications')).items:[]);
- const syncHtml=syncs.map(t=>'<div class="dr-vm-test-history"><div class="tool-row">'
-   +labelStatus(t.status)+' <b>Copie '+e(t.mode||'à préparer')+'</b><small class="hint">'+dt(t.created_at)
-   +' · '+e(t.actor)+'</small></div><p>'+e(t.details||'')+'</p></div>').join('');
- const html=rows.map(t=>'<div class="dr-vm-test-history"><div class="tool-row">'
-   +labelStatus(t.outcome)+' <b>'+e(t.scenario)+'</b><small class="hint">'+dt(t.created_at)
-   +' · '+e(t.actor)+'</small></div><p>'+e(t.report.conclusion)+'</p>'
-   +'<small class="hint">Lecture seule : '+e(t.report.mode)+'</small></div>').join('');
- modal('Historique des réplications et tests · '+e(item?.source_name||vmId),syncHtml+html||
-   '<div class="notice">Aucun test réalisé. Tu peux lancer le prévol de réplication ou une bascule simulée.</div>',
-   '<button class="btn primary" data-action="modal-close">Fermer</button>',true);
-}
-
-function renderDRSitesPanel(){
- const plans=state.drPlans||[],sites=state.drSites||[];
- const card=site=>{
-  const clusters=(site.datacenters||[]).map(dc=>e(dc.name)).join(' · ')||'—';
-  const ags=(site.agents||[]).map(agent=>e(agent.name)+' '+labelStatus(agent.status)).join(' · ')||'Aucun';
-  const role=site.role==='primary'?'Principal':site.role==='standby'?'Secours':'Autre';
-  const storage={auto:'À détecter',iscsi_lvm:'iSCSI + LVM',zfs:'ZFS',ceph:'Ceph',pbs:'PBS',other:'Autre'}[site.storage_profile]||site.storage_profile;
-  return '<div class="job-card dr-site-card"><div class="job-card-head"><span class="chip tag">'+e(role)+'</span><span class="chip">'+e(storage)+'</span></div>'
-    +'<h3>'+e(site.name)+'</h3><p>Clusters : '+clusters+'</p><p class="hint">Agents associés : '+ags+'</p>'
-    +'<p class="hint">PRA : préparation uniquement, aucune réplication / bascule opérationnelle</p>'
-    +'<div class="actions"><button class="btn tiny" data-action="dr-site-edit" data-id="'+site.id+'">Modifier</button>'
-    +'<button class="btn tiny" data-action="dr-site-fleet" data-id="'+site.id+'">Déployer sur les nœuds</button>'
-    +'<button class="btn tiny danger" data-action="dr-site-delete" data-id="'+site.id+'">Supprimer</button></div></div>';
- };
- const group=(plan,items)=>
-  '<div class="dr-plan-section"><div class="panel-title"><div><h3>'+e(plan.name)+'</h3>'
-  +'<p class="hint">'+e(plan.description||'Périmètre de protection indépendant')+' · '+items.length+' site(s)</p></div>'
-  +'<div class="tool-row"><button class="btn tiny" data-action="dr-plan-protected" data-id="'+plan.id+'">VM protégées</button>'
-  +'<button class="btn tiny" data-action="dr-site-new" data-plan-id="'+plan.id+'">＋ Site</button>'
-  +'<button class="btn tiny" data-action="dr-plan-edit" data-id="'+plan.id+'">Modifier le groupe</button>'
-  +'<button class="btn tiny danger" data-action="dr-plan-delete" data-id="'+plan.id+'">Supprimer</button></div></div>'
-  +'<div class="workflow-grid dr-sites-grid">'+(items.map(card).join('')||'<p class="hint">Aucun site associé. Ajouter les clusters principal et secours de ce périmètre.</p>')+'</div></div>';
- const legacy=sites.filter(x=>x.plan_id==null);
- const history=(state.drSimulations||[]).slice(0,5).map(item=>
-  '<div class="dr-sim-history"><span class="chip">#'+e(item.id)+' · '+e(item.scenario)+'</span>'
-  +'<span>'+e(item.result.source.name)+' → '+e(item.result.target.name)+'</span>'
-  +'<span class="status failed">'+e(item.outcome)+'</span>'
-  +'<small class="muted">'+e(dt(item.created_at))+'</small></div>').join('');
- return '<section class="panel dr-sites-panel"><div class="panel-title"><div><h2>Groupes PRA indépendants</h2>'
-  +'<p class="hint">Créer autant de périmètres PP, Production, Recette ou autres que nécessaire. '
-  +'Chaque groupe contient ses propres sites et clusters. Aucune association ou simulation inter-groupes.</p></div>'
-  +'<div class="tool-row"><button class="btn primary" data-action="dr-plan-new">＋ Nouveau groupe PRA</button>'
-  +'<button class="btn" data-action="dr-plans-refresh">↻ Actualiser</button>'
-  +'<button class="btn" data-action="page" data-page="protected-vms">VM protégées</button>'
-  +'<button class="btn" data-action="dr-simulation-form">Simuler une panne (sans action)</button></div></div>'
-  +(plans.map(p=>group(p,sites.filter(s=>s.plan_id===p.id))).join('')||'<div class="notice">Créer un premier groupe PRA pour séparer les environnements.</div>')
-  +(legacy.length?'<div class="dr-plan-section"><h3>Sites existants à classer</h3><div class="notice">'
-   +'Ces sites ont été créés avant les groupes PRA. Ouvrir « Modifier » pour leur attribuer un groupe '
-   +'sans perdre leur configuration. Ne pas les mélanger avec de nouveaux groupes.</div>'
-   +'<div class="workflow-grid dr-sites-grid">'+legacy.map(card).join('')+'</div></div>':'')
-  +'<h3>Dernières simulations</h3>'+(history||'<p class="hint">Aucune simulation effectuée.</p>')+'</section>';
-}
-function openDRPlanForm(id=null){
- const plan=(state.drPlans||[]).find(x=>x.id===Number(id));
- const form='<form id="drPlanForm" data-id="'+(plan?.id||'')+'">'
- +field('Nom du groupe PRA','dr_plan_name',plan?.name||'','text')
- +field('Description (facultatif)','dr_plan_description',plan?.description||'','text')
- +'<p class="hint">Exemples génériques : Préproduction, Production, Recette. Un groupe est un périmètre isolé, pas un cluster physique.</p>'
- +'<div class="tool-row"><button class="btn primary" type="submit">Enregistrer le groupe</button>'
- +'<button class="btn" type="button" data-action="modal-close">Annuler</button></div></form>';
- modal(plan?'Modifier le groupe PRA':'Créer un groupe PRA indépendant',form,'',true);
-}
-function openDRSiteForm(siteId=null,presetPlanId=null){
- const site=(state.drSites||[]).find(x=>x.id===Number(siteId)),selectedDCs=new Set((site?.datacenters||[]).map(x=>x.id)),
- selectedAgents=new Set((site?.agents||[]).map(x=>x.id));
- const plans=state.drPlans||[];
- if(!plans.length){toast('Créer un groupe PRA avant de déclarer les sites',false);return}
- const checkboxes=(list,field,selected,valueLabel)=>
-  list.map(item=>'<label class="dr-site-choice"><input type="checkbox" name="'+field+'" value="'+item.id+'" '
-   +(selected.has(item.id)?'checked':'')+'><span>'+e(valueLabel(item))+'</span></label>').join('');
- const dcs=checkboxes(state.datacenters,'dr_dc',selectedDCs,x=>x.name+' · '+x.url);
- const allAgents=(state.agents||[]).filter(x=>x.platform==='linux'&&!x.revoked);
- const agentsHTML=checkboxes(allAgents,'dr_agent',selectedAgents,x=>x.name+' · '+(x.hostname||'non enrôlé'));
- const chosen=site?.plan_id||presetPlanId||plans[0].id;
- const form='<form id="drSiteForm" data-id="'+(site?.id||'')+'"><div class="form-grid">'
-  +selectField('Groupe PRA (isolation PP / Production)','dr_plan',plans.map(p=>[p.id,p.name]),chosen)
-  +field('Nom du site','dr_site_name',site?.name||'')
-  +selectField('Rôle du site','dr_role',[['primary','Principal / actif'],['standby','Secours / standby'],['other','Autre']],site?.role||'other')
-  +selectField('Profil de stockage (déclaratif)','dr_storage',[
-   ['auto','À détecter'],['iscsi_lvm','iSCSI + LVM'],['zfs','ZFS'],['ceph','Ceph'],['pbs','PBS'],['other','Autre']
-   ],site?.storage_profile||'auto')+'</div>'
-  +'<label class="field"><span>Clusters Proxmox de ce site</span><div class="dr-site-choices">'
-  +(dcs||'<span class="hint">Déclarer d’abord un cluster Proxmox.</span>')+'</div></label>'
-  +'<label class="field"><span>Agents Linux du site (facultatif)</span><div class="dr-site-choices">'
-  +(agentsHTML||'<span class="hint">Les agents pourront être installés ensuite depuis le cluster.</span>')+'</div></label>'
-  +'<div class="notice">Chaque cluster ne peut appartenir qu’à un seul site, donc un seul groupe PRA. '
-  +'Les simulations entre groupes différents sont interdites. Aucune copie de VM n’est créée.</div>'
-  +'<div class="tool-row"><button class="btn primary" type="submit">Enregistrer le site</button>'
-  +'<button class="btn" type="button" data-action="modal-close">Annuler</button></div></form>';
- modal(site?'Modifier le site · '+e(site.name):'Déclarer un site PRA',form,'',true);
-}
-function openDRSimulationForm(){
- const plans=(state.drPlans||[]).filter(p=>(state.drSites||[]).filter(s=>s.plan_id===p.id).length>=2);
- if(!plans.length){toast('Créer un groupe PRA avec au moins deux sites avant de simuler',false);return}
- const plan=plans[0];
- const sites=(state.drSites||[]).filter(s=>s.plan_id===plan.id);
- const source=sites.find(x=>x.role==='primary')?.id||sites[0].id;
- const target=sites.find(x=>x.role==='standby')?.id||sites[1].id;
- const body='<form id="drSimulationForm"><div class="notice">Simulation virtuelle uniquement : aucune action sur les VM ou hyperviseurs.</div>'
-  +'<div class="form-grid">'
-  +selectField('Groupe PRA à simuler','dr_sim_plan',plans.map(p=>[p.id,p.name]),plan.id)
-  +selectField('Site source supposé en panne','dr_source',sites.map(x=>[x.id,x.name+' ('+x.role+')']),source)
-  +selectField('Site de secours','dr_target',sites.map(x=>[x.id,x.name+' ('+x.role+')']),target)
-  +selectField('Scénario','dr_scenario',[
-   ['cluster_down','Cluster indisponible'],['network_partition','Partition réseau'],
-   ['console_down','Console OrigamiTasks indisponible']
-  ],'cluster_down')+'</div>'
-  +'<p class="hint">Changer de groupe actualise les deux listes de sites. Aucune simulation inter-groupes n’est autorisée.</p>'
-  +'<button class="btn primary" type="submit">Simuler sans action</button></form>';
- modal('Simulation PRA isolée',body);
-}
-function showDRSimulationResult(result){
- const lines=(result.checks||[]).map(c=>
-  '<tr><td>'+e(c.name)+'</td><td>'+labelStatus(c.pass?'success':'failed')+'</td><td>'+e(c.detail)+'</td></tr>').join('');
- const vms=result.protected_vms||[];
- const rows=vms.map(vm=>'<tr><td>'+e(vm.source_vmid)+' · '+e(vm.source_name)+'</td>'
-  +'<td>'+e(vm.replica_name)+' (#'+e(vm.target_vmid)+')</td>'
-  +'<td>'+e(vm.target_node)+' · '+e(vm.target_storage)+'</td>'
-  +'<td>'+labelStatus('BLOCKED')+'</td></tr>').join('');
- modal('Simulation #'+e(result.simulation_id)+' · '+e(result.decision),
-  '<div class="notice error"><b>Aucune bascule effectuée.</b> '+e(result.conclusion)+'</div>'
-  +'<p>'+e(result.source.name)+' → '+e(result.target.name)+'</p>'
-  +'<div class="table-wrap"><table><thead><tr><th>Contrôle</th><th>Résultat</th><th>Explication</th></tr></thead><tbody>'+lines+'</tbody></table></div>'
-  +'<h3>VM déclarées dans ce parcours PRA ('+vms.length+')</h3>'
-  +'<div class="table-wrap"><table><thead><tr><th>VM source</th><th>Réplique prévue</th><th>Nœud / stockage</th><th>Reprise</th></tr></thead>'
-  +'<tbody>'+(rows||'<tr><td colspan="4">Aucune VM sélectionnée : créer une fiche dans VM protégées PRA.</td></tr>')+'</tbody></table></div>'
-  +'<p class="hint">'+e(result.next_step)+'</p>',
-  '<button class="btn primary" data-action="modal-close">Fermer</button>',true);
 }
 
 
@@ -1082,7 +561,7 @@ async function openClusterAgentWizard(dcId, overrideSuffix=''){
   return toast(ex.message,false);
  }
  state.proxmoxFleet=data;
- const site=(state.drSites||[]).find(x=>(x.datacenters||[]).some(y=>y.id===dc.id));
+
  const available=(data.nodes||[]).filter(n=>n.server_id&&!n.already_registered);
  const credentials=(state.credentials||[]).filter(c=>c.kind==='ssh');
  const nodeRows=(data.nodes||[]).map(node=>
@@ -1097,7 +576,7 @@ async function openClusterAgentWizard(dcId, overrideSuffix=''){
  ).join('');
  const group='<form id="proxmoxFleetGroupForm" data-id="'+dc.id+'">'
   +'<div class="form-grid"><label class="field"><span>Domaine DNS SSH des nœuds</span><input name="domain_suffix" value="'+e(data.domain_suffix)+'" required></label>'
-  +'<div class="field"><span>Rôle et association PRA</span><div class="notice">'+e(site?site.name+' · '+site.role:'Cluster non rattaché à un site PRA')+'</div></div></div>'
+  +'</div>'
   +'<p class="hint">Nœuds identifiés depuis l’API du cluster. Vérifier les FQDN et, si besoin, changer le suffixe puis cliquer « Actualiser » avant de créer le groupe.</p>'
   +'<div class="tool-row"><button class="btn tiny" type="button" data-action="fleet-preview-refresh" data-id="'+dc.id+'">↻ Actualiser le domaine et les nœuds</button>'
   +'<span class="chip">'+data.nodes.length+' nœud(s) détecté(s)</span></div>'
@@ -1122,35 +601,21 @@ async function openClusterAgentWizard(dcId, overrideSuffix=''){
   +'<div class="form-grid">'
   +selectField('Identité SSH avec clé privée (coffre)','credential_id',
      [['','— Choisir une identité SSH —'],...credentials.map(c=>[c.id,c.name])],'')
-  +'<label class="field"><span>Plateforme installée</span><input value="Linux · agent unique Standard / Proxmox / PRA passif" readonly></label></div>'
+  +'<label class="field"><span>Plateforme installée</span><input value="Linux · agent Standard / Proxmox" readonly></label></div>'
   +'<div class="fleet-modules"><strong>Modules à activer automatiquement après enrôlement</strong>'
-  +'<label class="test-wizard-option"><input type="checkbox" name="enable_proxmox" '+(site?'checked':'disabled')+'>'
-  +'<span><strong>Proxmox</strong><small>Associe les agents aux clusters du site. Les tokens PVE restent dans la console.</small></span></label>'
-  +'<label class="test-wizard-option"><input type="checkbox" name="enable_pra" '+(site&&['primary','standby'].includes(site.role)?'':'disabled')+'>'
-  +'<span><strong>PRA préparatoire (facultatif)</strong><small>Heartbeat local uniquement : ne réplique aucune VM, ne réalise aucun PRA opérationnel.</small></span></label>'
-  +(!site?'<p class="hint">Rattacher d’abord le cluster à un site PRA pour activer ses modules automatiquement.</p>':'')
+  +'<label class="test-wizard-option"><input type="checkbox" name="enable_proxmox" checked>'
+  +'<span><strong>Proxmox</strong><small>Associe les agents aux nœuds Proxmox du cluster. Les tokens PVE restent dans la console.</small></span></label>'
   +'</div>'
   +'<label class="test-wizard-option"><input type="checkbox" name="approved" required><span>'
   +'<strong>Confirmer l’installation de l’agent sur tous les hôtes cochés</strong>'
   +'<small>Première clé d’hôte SSH mémorisée automatiquement (TOFU) ; une clé d’hôte déjà connue mais modifiée bloque le nœud. '
-  +'La clé privée du coffre sert à authentifier le déploiement. Le module PRA est passif : aucune VM démarrée ou répliquée.</small></span></label>'
+  +'La clé privée du coffre sert à authentifier le déploiement.</small></span></label>'
   +'<div class="tool-row"><button class="btn primary" type="submit" '+(!data.group_id||!available.length||!urlConfigured?'disabled':'')+'>Déployer les agents sélectionnés</button>'
   +'<button class="btn" data-action="modal-close" type="button">Fermer</button></div></form>';
  modal('Nœuds & agents · '+e(dc.name),
     '<div class="notice">Assistant cluster Proxmox → groupe SSH → déploiement via le coffre. '
-    +'Les agents installés sont associés automatiquement au site PRA si le cluster en possède un.</div>'
+    +'Les agents restent disponibles pour exécuter des workflows et gérer les nœuds Proxmox.</div>'
     +group+'<hr class="fleet-divider">'+deploy,'',true);
-}
-function openPRAClusterSelector(siteId){
- const site=(state.drSites||[]).find(x=>x.id===Number(siteId));
- if(!site)return toast('Site PRA introuvable',false);
- if((site.datacenters||[]).length===1)return openClusterAgentWizard(site.datacenters[0].id);
- if(!(site.datacenters||[]).length)return toast('Associer d’abord un cluster au site',false);
- modal('Déploiement des agents · '+e(site.name),
-  '<p>Sélectionner le cluster Proxmox concerné :</p><div class="fleet-site-pick">'
-   +(site.datacenters||[]).map(dc=>
-     '<button class="btn" data-action="fleet-open" data-id="'+dc.id+'">'+e(dc.name)+'</button>').join('')
-   +'</div>','',true);
 }
 async function inspectClusterSSHKey(button){
  const hostname=button.dataset.host,port=Number(button.dataset.port||22);
@@ -1272,7 +737,7 @@ function renderUpdateVersion(data){
 }
 function audit(){return title('Journal d’audit','Traçabilité des connexions, modifications, exécutions et opérations Git.')
   +'<div class="panel"><div class="tool-row"><label class="field"><span>Catégorie</span><select id="auditCategory">'
-  +option([['all','Tous'],['pra','PRA / Proxmox'],['agents','Agents / installations'],['jobs','Jobs / exécutions'],['security','Connexions / sécurité'],['system','Mises à jour / système']],state.auditCategory||'all')
+  +option([['all','Tous'],['pra','Historique ancien / Proxmox'],['agents','Agents / installations'],['jobs','Jobs / exécutions'],['security','Connexions / sécurité'],['system','Mises à jour / système']],state.auditCategory||'all')
   +'</select></label><label class="field"><span>Rechercher</span><input id="auditSearch" value="'+e(state.auditSearch||'')+'" placeholder="Action, auteur, VMID, détails..."></label>'
   +'<button class="btn" data-action="audit-refresh">Rechercher / Actualiser</button></div><div id="auditTable">Chargement...</div></div>'}
 function modal(title,body,footer='',wide=false){$('#modalRoot').innerHTML=`<div class="modal-overlay"><div class="modal ${wide?'xl':''}" role="dialog" aria-modal="true"><div class="modal-head"><h2>${title}</h2><button class="close" data-action="modal-close" aria-label="Fermer">×</button></div><div class="modal-body">${body}</div>${footer?`<div class="modal-footer">${footer}</div>`:''}</div></div>`}
@@ -2074,29 +1539,6 @@ async function handleClick(ev){const b=ev.target.closest('[data-action], [data-p
  }
  if(a==='page'){showPage(b.dataset.page);return}if(a==='agent-deploy-form'){agentDeployForm();return}
  if(a==='agent-deploy-bulk-form'){agentBulkDeployForm();return}
- if(a==='dr-vm-pbs-backup'){
-  const vm=(state.drProtectedVMs||[]).find(x=>x.id===id);
-  if(!vm||vm.engine!=='pbs_backup_restore')return toast('Sélectionner la stratégie PBS sur la protection',false);
-  const storage=prompt('Nom du stockage PBS configuré sur le cluster SOURCE (ex. pbs-backup) :');
-  if(!storage)return;
-  if(!confirm('Déclencher une vraie sauvegarde PVE vers '+storage+' pour la VM '+vm.source_vmid+' ? Cela consomme des ressources, mais ne démarre ni n’arrête les VM.'))return;
-  try{
-   const x=await api('/dr/vms/'+id+'/pbs/backup','POST',{storage,approved:true});
-   modal('Sauvegarde PBS soumise','<div class="notice">Tâche Proxmox soumise : '+e(x.upid)+'. Le résultat n’est pas encore vérifié et aucune VM de secours n’a été créée.</div>',
-    '<button class="btn primary" data-action="dr-vm-pbs-status" data-id="'+id+'" data-job="'+x.job_id+'">Vérifier le résultat</button>',true);
-  }catch(ex){toast(ex.message,false)}
-  return;
- }
- if(a==='dr-vm-pbs-status'){
-  try{
-   const x=await api('/dr/vms/'+id+'/pbs/backups/'+Number(b.dataset.job));
-   modal('État de sauvegarde PBS','<div class="notice">État : '+e(x.status)+' · sortie : '+e(x.exitstatus||'en cours')+
-     '. Sauvegarde terminée : '+(x.backup_verified?'oui':'non')+
-     '. VM secours restaurée : non.</div>',
-    '<button class="btn primary" data-action="dr-vm-pbs-status" data-id="'+id+'" data-job="'+e(b.dataset.job)+'">Actualiser le statut</button>',true);
-  }catch(ex){toast(ex.message,false)}
-  return;
- }
  if(a==='agent-update'){openAgentUpdateForm([id]);return}
  if(a==='agent-update-all'){
    const versions=state.agentUpdates?.available_versions||{};
@@ -2134,460 +1576,19 @@ async function handleClick(ev){const b=ev.target.closest('[data-action], [data-p
    await openClusterAgentWizard(id,String(form?.elements.namedItem('domain_suffix')?.value||'').trim());return
  }
  if(a==='fleet-ssh-key'){await inspectClusterSSHKey(b);return}
- if(a==='dr-site-fleet'){await openPRAClusterSelector(id);return}
  if(a==='agents-status-refresh'||a==='agent-status-refresh'){
   state.agentUpdates=await api('/agents/updates');
   state.agents=(await api('/agents')).items;
-  state.drSites=(await api('/dr/sites')).items;
   render();
   toast('Derniers états enregistrés rechargés ; le prochain heartbeat de chaque agent arrivera automatiquement.');
   return;
  }
- if(a==='dr-plans-refresh'){
-  state.drPlans=(await api('/dr/plans')).items;
-  state.drSites=(await api('/dr/sites')).items;
-  render();toast('Groupes et sites PRA actualisés depuis la base');return;
- }
- if(a==='dr-plan-protected'){
-  state.drVMPlanFilter=String(id);
-  showPage('protected-vms');return;
- }
- if(a==='dr-vm-new'){openProtectedVMWizard();return}
- if(a==='protect-vm-resource'){
-  closeModal();openProtectedVMWizard(null,id,Number(b.dataset.vmid));return
- }
- if(a==='dr-vm-recovery-readiness'){
-   const r=await api('/dr/vms/'+id+'/recovery-readiness');
-   const checks=(r.checks||[]).map(x=>'<tr><td>'+e(x.name)+'</td><td>'
-     +(x.passed?'<span class="status success">Validé</span>':'<span class="status failed">Bloqué</span>')
-     +'</td><td>'+e(x.detail)+'</td></tr>').join('');
-   modal('Préparation bascule PRA · VM #'+e(r.source_vmid),
-     '<div class="notice error"><b>Bascule réelle interdite.</b> '
-     +'Le rapport liste les preuves nécessaires ; aucune action Proxmox ne sera déclenchée.</div>'
-     +'<p><b>Dernier checkpoint vérifié :</b> '
-     +(r.last_structural_sync?dt(r.last_structural_sync):'aucun')
-     +' · <b>Stockage :</b> '+e(r.target_backend||'non confirmé')+'</p>'
-     +'<div class="table-wrap"><table><thead><tr><th>Contrôle</th><th>Résultat</th><th>Explication</th></tr></thead><tbody>'
-     +checks+'</tbody></table></div>'
-     +'<p class="hint">'+e(r.safety_note)+'</p>',
-     '<button class="btn primary" data-action="modal-close">Fermer</button>',true);
-   return;
-  }
-  if(a==='dr-vm-lvm-lab-open'){
-   await openPRALvmLabPanel(id);return;
-  }
-  if(a==='dr-vm-check-vmid'){
-   const form=document.getElementById('drVMConfigForm'),r=state.drVMOptions;
-   if(!form||!r)return;
-   const field=form.elements.namedItem('target_vmid'),msg=document.getElementById('praVMIDStatus');
-   msg.textContent='Vérification en cours...';
-   try{
-    const report=await api('/dr/vms/check-target-vmid?plan_id='+r.plan_id
-       +'&source_dc_id='+r.source_dc_id+'&target_dc_id='+r.target_dc_id
-       +'&vmid='+encodeURIComponent(field.value));
-    msg.textContent=report.free?'VMID '+report.requested_vmid+' libre sur le cluster cible'
-       :'VMID occupé. Proposition libre : '+report.suggested_vmid;
-    if(!report.free){field.value=report.suggested_vmid;toast('VMID occupé : VMID '+report.suggested_vmid+' proposé')}
-   }catch(ex){msg.textContent='Échec vérification : '+ex.message;toast(ex.message,false)}
-   return;
-  }
-  if(a==='audit-refresh'){
+ if(a==='audit-refresh'){
    state.auditSearch=document.getElementById('auditSearch')?.value||'';
    state.auditCategory=document.getElementById('auditCategory')?.value||'all';
    hydrateAdmins();return;
   }
-  if(a==='dr-vm-lvm-reconcile-empty'){
-   const confirmation=document.getElementById('praEmptyReconConfirm')?.value?.trim();
-   const token=b.dataset.token;
-   if(confirmation!=='DISPOSABLE-LAB-ONLY')
-    return toast('Confirmer exactement DISPOSABLE-LAB-ONLY',false);
-   if(!/^[a-f0-9]{32}$/.test(token||''))return toast('Jeton de génération invalide',false);
-   if(!confirm('Vérifier une seconde fois que le LV n’existe pas et que QMP/NBD est inactif, '
-      +'archiver le journal sans effacer de volume, puis relancer une nouvelle FULL ?'))return;
-   try{
-    const result=await api('/dr/vms/'+id+'/lvm-lab/reconcile-empty-generation','POST',
-      {confirmation,token});
-    toast('Journal LVM archivé ; nouvelle activation #'+result.activation_id+' lancée');
-    state.drProtectedVMs=(await api('/dr/vms')).items;
-    await openPRALvmLabPanel(id);
-   }catch(ex){toast('Réconciliation refusée : '+ex.message,false)}
-   return;
-  }
-  if(a==='dr-vm-lvm-network-preview'){
-   try{
-     const r=await api('/dr/vms/'+id+'/lvm-lab/network-preview');
-     modal('Prévol réseau PRA — lecture seule',
-       '<div class="notice error"><b>Réseau de secours non validé. Aucun changement Proxmox.</b> '
-       +e(r.warning)+'</div>'
-       +'<p>Bridges du nœud secours : '+e((r.destination_bridges||[]).join(', ')||'aucun')+'</p>'
-       +'<div class="table-wrap"><table><thead><tr><th>Carte</th><th>Modèle</th><th>Bridge source</th><th>VLAN source</th><th>Suggestion secours</th><th>État</th></tr></thead><tbody>'
-       +((r.nics||[]).map(n=>'<tr><td>'+e(n.slot)+'</td><td>'+e(n.model)+'</td>'
-          +'<td>'+e(n.source_bridge)+'</td><td>'+e(n.source_vlan??'non tagué')+'</td>'
-          +'<td>'+e(n.suggested_target_bridge||'aucun')+'</td><td>'
-          +(n.bridge_exists?'Bridge existant, VLAN non vérifié':'Bridge absent')+'</td></tr>').join('')
-          ||'<tr><td colspan="6">Aucune interface réseau déclarée sur la source</td></tr>')
-       +'</tbody></table></div><p class="hint">Cette prévisualisation ne prouve pas la connectivité, '
-       +'la compatibilité VLAN, l’absence de doublon IP/MAC ni le fencing. '
-       +'Le clone reste sans interface et aucune bascule n’est possible.</p>',
-       '<button class="btn" data-action="modal-close">Fermer</button>',true);
-   }catch(ex){toast(ex.message,false)}
-   return;
-  }
-  if(a==='dr-vm-lvm-record-os-login'){
-   const restoreId=Number(document.getElementById('praGuestEvidenceRestore')?.value);
-   const confirmation=document.getElementById('praGuestEvidenceConfirm')?.value?.trim();
-   const note=document.getElementById('praGuestEvidenceNote')?.value?.trim()||'';
-   if(!Number.isInteger(restoreId)||restoreId<=0)return toast('Choisir un clone restauré',false);
-   if(confirmation!=='OS-LOGIN-VERIFIED')return toast('Confirmer exactement OS-LOGIN-VERIFIED',false);
-   if(note.length<8||note.length>400)return toast('Décrire le contrôle OS en 8 à 400 caractères',false);
-   if(!confirm('Confirmer avoir réellement ouvert une session dans le système invité de ce clone ? '
-       +'Cela ne valide pas les applications ni une bascule réelle.'))return;
-   try{
-     await api('/dr/vms/'+id+'/lvm-lab/guest-evidence','POST',
-       {restore_run_id:restoreId,confirmation,note});
-     toast('Observation de connexion OS enregistrée pour ce checkpoint');
-     await openPRALvmLabPanel(id);
-   }catch(ex){toast(ex.message,false)}
-   return;
-  }
-  if(a==='dr-vm-lvm-lab-diagnose-generation'){
-   try{
-    const r=await api('/dr/vms/'+id+'/lvm-lab/diagnose-generation');
-    const record=(x,label)=>'<div class="panel"><b>'+label+'</b><p>État : '+e(x?.status||'aucun')
-       +' · Mode : '+e(x?.mode||'—')+' · Jeton : '+e(x?.token||'—')+'</p>'
-       +'<p>Disques : '+e((x?.slots||[]).join(', ')||'—')+'</p>'
-       +'<p>Volumes déclarés : '+e((x?.volumes||[]).join(', ')||'—')+'</p></div>';
-    modal('Générations LVM — diagnostic sans écriture',
-      '<div class="notice '+(r.requires_reconciliation?'error':'')+'"><b>'
-      +(r.requires_reconciliation?'Réconciliation requise : ne pas relancer FULL, ni supprimer les LV.'
-         :'Aucune génération en attente déclarée par le journal local.')
-      +'</b> · État : '+e(r.state)+' · Générations historiques : '+e(r.generation_count)+'</div>'
-      +'<div class="notice '+(r.retention_full?'error':'')+'"><b>Rétention : '
-      +e(r.generation_count)+' / '+e(r.retention_limit??8)+' générations</b>'
-      +(r.retention_full?' — capacité logique atteinte : nouvel incrémental interdit. '
-         +'Les générations QCOW2 peuvent avoir une chaîne de backing ; aucune purge automatique.'
-         :' — aucun nettoyage automatique autorisé.')+'</div>'
-      +'<div class="panel"><h3>Références de stockage Proxmox</h3>'
-      +'<div class="table-wrap"><table><thead><tr><th>Emplacement VM</th><th>Volume</th><th>Répertorié dans le journal</th></tr></thead><tbody>'
-      +((r.pve_disk_references||[]).map(x=>'<tr><td>'+e(x.slot)+'</td><td>'+e(x.volid)
-          +'</td><td>'+e(x.ledger_owned?'Oui':'Non confirmé')+'</td></tr>').join('')
-        ||'<tr><td colspan="3">Aucune référence Proxmox contrôlée</td></tr>')
-      +'</tbody></table></div>'
-      +(r.pve_reference_error?'<p class="notice error">'+e(r.pve_reference_error)+'</p>':'')
-      +'<p class="hint">Les entrées unused sont toujours des références Proxmox. '
-      +'Ne pas les supprimer avant vérification complète de la chaîne QCOW2, des snapshots et des clones.</p></div>'
-      +record(r.pending,'Génération en attente')
-      +(r.pending?.failure_category?'<p><b>Code dernier échec : </b>'+e(r.pending.failure_category)+'</p>':'')
-      +'<div class="panel"><h3>Contrôle du VG réel (lecture seule)</h3>'
-      +(r.inventory_checked?'<p>Inventaire LV consulté ; absence constatée ≠ preuve de non-création en cas d’opération incertaine.</p>'
-          :'<p>Inventaire LVM non confirmé : '+e(r.inventory_error||'journal sans prévision de volumes')+'</p>')
-      +'<div class="table-wrap"><table><thead><tr><th>Disque</th><th>Nom LV attendu</th><th>Présence dans le VG</th></tr></thead><tbody>'
-      +((r.predicted_allocations||[]).map(x=>'<tr><td>'+e(x.slot)+'</td><td>'+e(x.name)+'</td><td>'
-          +e(x.present===true?'Présent':x.present===false?'Non trouvé':'Non vérifié')+'</td></tr>').join('')
-         ||'<tr><td colspan="3">Aucun volume attendu identifié</td></tr>')
-      +'</tbody></table></div></div>'
-      +record(r.current,'Dernière génération publiée')
-      +'<p>Fichiers PID NBD : '+e((r.pid_files||[]).join(', ')||'aucun')+'</p>'
-      +'<p class="hint">Lecture seule : ces informations ne prouvent pas à elles seules que les LV ou processus NBD sont inactifs.</p>'
-      +(r.state==='pending'&&r.pending?.status==='uncertain'&&r.pending?.mode==='full'
-         &&!(r.pending?.volumes||[]).length&&r.current===null&&r.generation_count===0
-         &&!(r.pid_files||[]).length&&r.inventory_checked===true
-         &&(r.predicted_allocations||[]).length>0
-         &&r.predicted_allocations.every(x=>x.present===false)
-         ?'<div class="panel"><h3>Réconcilier la tentative sans LV</h3>'
-          +'<p>OrigamiTasks vérifiera à nouveau la source, la propriété de REP_ et le VG réel avant '
-          +'d’archiver le journal de cette tentative. Aucun LV ni VM ne sera supprimé.</p>'
-          +'<label class="field"><span>Confirmer DISPOSABLE-LAB-ONLY</span><input id="praEmptyReconConfirm" placeholder="DISPOSABLE-LAB-ONLY" autocomplete="off"></label>'
-          +'<button class="btn primary" data-action="dr-vm-lvm-reconcile-empty" data-id="'+id
-          +'" data-token="'+e(r.pending.token)+'">Vérifier, archiver et reprendre la copie FULL</button></div>'
-         :'') ,
-      '<button class="btn" data-action="modal-close">Fermer</button>',true);
-   }catch(ex){toast(ex.message,false)}
-   return;
-  }
-  if(a==='dr-vm-lvm-lab-diagnose-source'){
-   try{
-    const report=await api('/dr/vms/'+id+'/lvm-lab/diagnose-source');
-    modal('Diagnostic QMP source — VM #'+e(report.vmid),
-      '<div class="notice '+(report.ready?'':'error')+'"><b>'
-       +(report.ready?'Source QMP accessible':'Source QMP non validée')
-       +'</b> · Étape : '+e(report.stage)+' · '+e(report.message)+'</div>'
-       +(report.ready?'<p>Disques détectés : '+e((report.slots||[]).join(', '))
-            +' · Jobs Origami actifs : '+e(report.active_jobs)+'</p>':'')
-       +'<p class="hint">Diagnostic en lecture seule : aucune copie, aucun arrêt de VM.</p>',
-      '<button class="btn" data-action="modal-close">Fermer</button>',true);
-   }catch(ex){toast(ex.message,false)}
-   return;
-  }
-  if(a==='dr-vm-lvm-lab-resume-source'){
-   const confirmation=document.getElementById('praLvmLabConfirmation')?.value?.trim();
-   if(confirmation!=='DISPOSABLE-LAB-ONLY')return toast('Saisir DISPOSABLE-LAB-ONLY',false);
-   if(!confirm('Vérifier le QMP source et la propriété de REP_ arrêtée, et reprendre la première copie FULL uniquement si aucun transfert LVM n’existe ?'))return;
-   try{
-    const result=await api('/dr/vms/'+id+'/lvm-lab/resume-source','POST',{confirmation});
-    toast('Vérification réussie ; activation #'+result.activation_id+' lancée');
-    state.drProtectedVMs=(await api('/dr/vms')).items;
-    await openPRALvmLabPanel(id);
-   }catch(ex){toast(ex.message,false)}
-   return;
-  }
-  if(a==='dr-vm-lvm-lab-diagnose'){
-   try{
-    const report=await api('/dr/vms/'+id+'/lvm-lab/diagnose-standby');
-    const rows=(report.checks||[]).map(x=>'<tr><td>'+e(x.stage)+'</td><td>'+labelStatus(x.ok?'completed':'failed')
-      +'</td><td>'+e(x.message)+'</td></tr>').join('');
-    modal('Diagnostic Proxmox en lecture seule — VMID '+e(report.vmid),
-      '<div class="notice"><b>Aucune écriture ni création de VM.</b> '
-      +(report.ready_for_creation?'Le VMID est libre, mais aucun transfert n’est autorisé par ce diagnostic.'
-        :report.owned_standby?'VM REP_ appartenant à cette protection : arrêtée et isolée. Une reprise contrôlée est possible après vérification des checkpoints.'
-        :report.target_exists?'Le VMID est occupé mais sa propriété n’est pas attestée : aucune suppression ni reprise.'
-        :'Un prérequis Proxmox a échoué. Corriger ce contrôle avant la reprise.')+'</div>'
-      +'<div class="table-wrap"><table><thead><tr><th>Étape</th><th>État</th><th>Diagnostic</th></tr></thead><tbody>'
-      +rows+'</tbody></table></div>',
-      '<button class="btn" data-action="modal-close">Fermer</button>',true);
-   }catch(ex){toast(ex.message,false)}
-   return;
-  }
-  if(a==='dr-vm-lvm-lab-resume-owned'){
-   const confirmation=document.getElementById('praLvmLabConfirmation')?.value?.trim();
-   if(confirmation!=='DISPOSABLE-LAB-ONLY')return toast('Saisir DISPOSABLE-LAB-ONLY',false);
-   if(!confirm('Vérifier directement sur Proxmox que REP_ existe, appartient à cette protection, '
-     +'est arrêtée, sans réseau et sans checkpoint LVM ? Aucun disque ou VM ne sera supprimé. '
-     +'Après validation, la première copie FULL pourra démarrer automatiquement.'))return;
-   try{
-    const result=await api('/dr/vms/'+id+'/lvm-lab/resume-owned','POST',{confirmation});
-    toast('Réplique existante vérifiée, activation #'+result.activation_id+' lancée');
-    state.drProtectedVMs=(await api('/dr/vms')).items;
-    await openPRALvmLabPanel(id);
-   }catch(ex){toast(ex.message,false)}
-   return;
-  }
-  if(a==='dr-vm-lvm-lab-reconcile-provision'){
-   const confirmation=document.getElementById('praLvmLabConfirmation')?.value?.trim();
-   if(confirmation!=='DISPOSABLE-LAB-ONLY')
-    return toast('Saisir DISPOSABLE-LAB-ONLY',false);
-   if(!confirm('Vérifier l’absence du VMID sur le cluster Proxmox cible avant toute nouvelle préparation ? Si la VM existe, la reprise sera refusée.'))return;
-   try{
-    const result=await api('/dr/vms/'+id+'/lvm-lab/reconcile-provision','POST',{confirmation});
-    toast('Réconciliation confirmée : activation #'+result.activation_id+' lancée');
-    state.drProtectedVMs=(await api('/dr/vms')).items;
-    await openPRALvmLabPanel(id);
-   }catch(ex){toast(ex.message,false)}
-   return;
-  }
-  if(a==='dr-vm-lvm-lab-retry-allowlist'){
-   const confirmation=document.getElementById('praLvmLabConfirmation')?.value?.trim();
-   if(confirmation!=='DISPOSABLE-LAB-ONLY')return toast('Confirmation de recette LAB-ONLY requise',false);
-   if(!confirm('Reprendre seulement l’échec local avant toute commande Proxmox ? Cette reprise reste interdite pour les copies incertaines.'))return;
-   try{
-    const result=await api('/dr/vms/'+id+'/lvm-lab/retry-local-error','POST',{confirmation});
-    toast('Nouvelle activation #'+result.activation_id+' lancée');
-    state.drProtectedVMs=(await api('/dr/vms')).items;
-    await openPRALvmLabPanel(id);
-   }catch(ex){toast(ex.message,false)}
-   return;
-  }
-  if(a==='dr-vm-lvm-lab-activate'){
-   const confirmation=document.getElementById('praLvmLabConfirmation')?.value?.trim();
-   if(confirmation!=='DISPOSABLE-LAB-ONLY')
-    return toast('Confirmer exactement DISPOSABLE-LAB-ONLY pour lancer le PRA de recette',false);
-   if(!confirm('Créer la réplique REP_ et démarrer la première vraie copie QMP/LVM à chaud ? '
-      +'Le secours reste arrêté et la bascule réelle reste interdite.'))return;
-   try{
-    const result=await api('/dr/vms/'+id+'/lvm-lab/activate','POST',{confirmation});
-    toast('Activation PRA de recette #'+result.activation_id+' lancée : consulter les journaux.');
-    state.drProtectedVMs=(await api('/dr/vms')).items;
-    await openPRALvmLabPanel(id);
-   }catch(ex){toast(ex.message,false)}
-   return;
-  }
-  if(a==='dr-vm-lvm-lab-prepare'){
-   const confirmation=document.getElementById('praLvmLabConfirmation')?.value?.trim();
-   if(confirmation!=='DISPOSABLE-LAB-ONLY'){
-    toast('Confirmer exactement DISPOSABLE-LAB-ONLY pour préparer la VM de recette',false);return;
-   }
-   if(!confirm('Créer une VM de secours vide, isolée et arrêtée sur Proxmox ? Aucun disque ni réseau ne sera ajouté.'))return;
-   try{
-    const result=await api('/dr/vms/'+id+'/lvm-lab/prepare-standby','POST',{confirmation});
-    toast(result.created?'VM de secours #'+result.vmid+' créée et vérifiée':'VM de secours #'+result.vmid+' déjà préparée et vérifiée');
-    state.drProtectedVMs=(await api('/dr/vms')).items;
-    await openPRALvmLabPanel(id);
-   }catch(ex){toast(ex.message,false)}
-   return;
-  }
-  if(a==='dr-vm-lvm-lab-run'){
-   const mode=b.dataset.mode;
-   const confirmation=document.getElementById('praLvmLabConfirmation')?.value?.trim();
-   if(confirmation!=='DISPOSABLE-LAB-ONLY'){
-    toast('Saisir exactement DISPOSABLE-LAB-ONLY pour confirmer la recette',false);
-    return;
-   }
-   if(!['full','incremental'].includes(mode))return;
-   if(!confirm('Confirmer une VRAIE copie '+mode.toUpperCase()+' QMP vers des LV LVM de RECETTE ? '
-     +'Les volumes restent alloués et la VM de secours reste arrêtée. Aucun failover.'))return;
-   try{
-    const result=await api('/dr/vms/'+id+'/lvm-lab/replicate','POST',{mode,confirmation});
-    toast('Copie LVM de recette #'+result.run_id+' lancée. Suivre son état ici.');
-    state.drProtectedVMs=(await api('/dr/vms')).items;
-    await openPRALvmLabPanel(id);
-   }catch(ex){toast(ex.message,false)}
-   return;
-  }
-  if(a==='dr-vm-lvm-lab-test-boot'){
-   const confirmation=document.getElementById('praLvmLabConfirmation')?.value?.trim();
-   const restore_run_id=Number(b.dataset.restoreRun);
-   if(confirmation!=='DISPOSABLE-LAB-ONLY')
-    return toast('Confirmer exactement DISPOSABLE-LAB-ONLY pour tester le clone',false);
-   if(!Number.isInteger(restore_run_id)||restore_run_id<=0)
-    return toast('Aucun clone indépendant vérifié pour le dernier checkpoint',false);
-   if(!confirm('Démarrer puis arrêter réellement le clone PRA_TEST_ sans réseau ? Le système invité ne sera pas validé.'))
-    return;
-   try{
-    const result=await api('/dr/vms/'+id+'/lvm-lab/test-boot','POST',{restore_run_id,confirmation});
-    toast('Test isolé QEMU #'+result.test_id+' enregistré. Suivre les journaux ici.');
-    await openPRALvmLabPanel(id);
-   }catch(ex){toast(ex.message,false)}
-   return;
-  }
-  if(a==='dr-vm-lvm-lab-restore'){
-   const confirmation=document.getElementById('praLvmLabConfirmation')?.value?.trim();
-   const idText=document.getElementById('praLvmLabCloneVMID')?.value?.trim()||'';
-   const test_vmid=Number(idText);
-   if(confirmation!=='DISPOSABLE-LAB-ONLY'){
-    toast('Confirmer exactement DISPOSABLE-LAB-ONLY pour le clone de recette',false);return;
-   }
-   if(!/^[0-9]{3,9}$/.test(idText)||!Number.isSafeInteger(test_vmid)||test_vmid<100){
-    toast('Choisir un VMID Proxmox libre et valide pour le clone',false);return;
-   }
-   if(!confirm('Créer réellement la VM de test PRA_TEST_'+test_vmid+' sur la cible LAB ? '
-     +'Cette opération alloue de nouveaux LV, prépare une VM sans réseau et ne la démarre pas.'))return;
-   try{
-    const result=await api('/dr/vms/'+id+'/lvm-lab/restore-clone','POST',{test_vmid,confirmation});
-    toast('Préparation du clone isolé #'+result.run_id+' démarrée. Suivre le résultat ci-dessous.');
-    state.drProtectedVMs=(await api('/dr/vms')).items;
-    await openPRALvmLabPanel(id);
-   }catch(ex){toast(ex.message,false)}
-   return;
-  }
-  if(a==='dr-vm-storage-readiness'){
-   toast('Analyse des capacités de stockage en lecture seule…');
-   const r=await api('/dr/vms/'+id+'/storage-readiness');
-   const t=r.target_storage||{};
-   const fmtGiB=n=>Number.isFinite(n)?(n/1073741824).toFixed(1)+' Gio':'inconnue';
-   const rows=(r.source_disks||[]).map(x=>'<tr><td>'+e(x.slot||'—')+'</td><td>'+e(x.storage||'—')
-     +'</td><td>'+e(x.storage_type||'—')+'</td><td>'+e(fmtGiB(x.size_bytes))+'</td></tr>').join('');
-   const issues=(r.checks||[]).map(x=>'<p class="hint">• '+e(x)+'</p>').join('');
-   const avail=Number.isFinite(r.available_bytes)?Math.round(r.available_bytes/1073741824)+' Gio':'non vérifié';
-   modal('Compatibilité stockage PRA · VM #'+e(r.source_vmid),
-     '<div class="notice"><b>Lecture seule.</b> Aucune réplication, aucun disque ni démarrage déclenché. '
-     +'Un snapshot compatible ne signifie pas que le PRA est opérationnel.</div>'
-     +'<p><b>Destination :</b> '+e(t.storage||'—')+' · '+e(t.type||'—')
-     +' · '+(t.shared?'partagé':'non partagé')+'</p>'
-     +'<p><b>Adaptateur :</b> '+e(r.backend)+' · <b>Nœud :</b> '+e(r.target_node)
-     +' · '+(r.node_online?'en ligne':'hors ligne')
-     +' · <b>Stockage actif :</b> '+(r.node_storage_active?'oui':'non confirmé')+'</p>'
-     +'<p><b>Espace disponible :</b> '+e(avail)+' · <b>Chaînes QCOW2 LVM :</b> '
-     +(t.snapshot_as_volume_chain?'activées (préversion)':'non détectées')+'</p>'
-     +'<p><b>Disques virtuels :</b> '+e(fmtGiB(r.source_total_virtual_bytes))
-     +' · <b>Réserve minimale pour un nouveau checkpoint LVM :</b> '
-     +e(fmtGiB(r.estimated_lvm_generation_bytes))+' (LV épaisses, estimation)</p>'
-     +'<div class="table-wrap"><table><thead><tr><th>Disque source</th><th>Stockage</th><th>Type</th><th>Taille</th></tr></thead><tbody>'
-     +rows+'</tbody></table></div>'
-     +'<div class="notice error"><b>Réplication LVM non activée. Bascule interdite.</b>'+issues+'</div>',
-     '<button class="btn primary" data-action="modal-close">Fermer</button>',true);
-   return;
-  }
-  if(a==='dr-vm-edit'){openProtectedVMWizard(id);return}
- if(a==='dr-vm-preflight'||a==='dr-vm-failover'||a==='dr-vm-failback'){
-  const scenario=a==='dr-vm-preflight'?'replication_preflight':
-                 a==='dr-vm-failback'?'failback_simulation':'failover_simulation';
-  toast('Tests Proxmox en lecture seule en cours…');
-  const result=await api('/dr/vms/'+id+'/simulate','POST',{scenario});
-  state.drProtectedVMs=(await api('/dr/vms')).items;
-  showProtectedVMTest(result);return;
- }
- if(a==='dr-vm-qmp-reconcile'){
-  const vm=(state.drProtectedVMs||[]).find(x=>x.id===id);
-  if(!vm || vm.replication_status!=='uncertain' || !vm.last_replication_run?.id)return;
-  if(!confirm('Réconcilier la synchronisation incertaine de '+vm.source_name+' ? Un checkpoint INCOMPLET peut être abandonné après contrôle des jobs QMP. La prochaine copie sera complète. Aucune VM ne démarrera.'))return;
-  try{
-   const result=await api('/dr/vms/'+id+'/replications/'+vm.last_replication_run.id+'/reconcile','POST',{approved:true});
-   state.drProtectedVMs=(await api('/dr/vms')).items;
-   render();
-   toast('Réconciliation confirmée. Prochaine synchronisation complète requise.');
-  }catch(ex){toast(ex.message,false)}
-  return;
- }
- if(a==='dr-vm-qmp-preflight'){
-  try{
-   const x=await api('/dr/vms/'+id+'/replication-preflight');
-   modal('Prévol QMP — VM #'+id,'<div class="notice"><b>Prévol API valide.</b> Source : '+e(x.source_node)+
-    ' → cible : '+e(x.target_node)+' · stockage DIR : '+e(x.storage)+
-    ' · disques : '+e(x.disks.join(', '))+
-    '. Les vérifications root/QMP et la création de la réplique n’auront lieu qu’au lancement effectif.</div>',
-    '<button class="btn primary" data-action="modal-close">Fermer</button>',true);
-  }catch(ex){toast(ex.message,false)}
-  return;
- }
- if(a==='dr-vm-qmp-sync'){
-  const vm=(state.drProtectedVMs||[]).find(x=>x.id===id);
-  if(!vm || vm.engine!=='qmp_live_incremental')return;
-  if(!confirm('Lancer une vraie réplication QEMU à chaud de '+vm.source_name+' vers '+vm.target_node+' ? La VM source reste allumée ; une VM REP_ arrêtée peut être créée sur stockage DIR INSCRIPTIBLE. Cela entraîne des écritures et consomme du réseau et du stockage. Aucun failover ne sera démarré.'))return;
-  try{
-   const result=await api('/dr/vms/'+id+'/replicate','POST',{approved:true});
-   state.drProtectedVMs=(await api('/dr/vms')).items;
-   render();
-   toast('Réplication #'+result.run_id+' demandée. Actualise pour suivre le transfert.');
-  }catch(ex){toast(ex.message,false)}
-  return;
- }
- if(a==='dr-vm-history'){await openProtectedVMHistory(id);return}
- if(a==='dr-vm-refresh'){
-  state.drProtectedVMs=(await api('/dr/vms')).items;
-  render();toast('États, checkpoints et derniers tests actualisés');return;
- }
- if(a==='dr-vm-pause'){
-  const vm=(state.drProtectedVMs||[]).find(x=>x.id===id);
-  if(!vm)return;
-  const action=vm.state==='paused'?'planned':'paused';
-  await api('/dr/vms/'+id+'/state','POST',{state:action});
-  state.drProtectedVMs=(await api('/dr/vms')).items;
-  render();toast('Préparation VM '+(action==='paused'?'en pause':'reprise')+' ; aucune réplication réelle déclenchée');return;
- }
- if(a==='dr-vm-delete'){
-  if(!confirm('Retirer ce plan de protection VM ? Aucune VM ou disque Proxmox ne sera supprimé.'))return;
-  await api('/dr/vms/'+id,'DELETE');state.drProtectedVMs=(await api('/dr/vms')).items;
-  render();toast('Plan VM retiré ; aucune action Proxmox');return;
- }
- if(a==='dr-plan-new'){openDRPlanForm();return}
- if(a==='dr-plan-edit'){openDRPlanForm(id);return}
- if(a==='dr-plan-delete'){
-  const plan=(state.drPlans||[]).find(p=>p.id===id);
-  if(!plan)return;
-  if(!confirm('Supprimer le groupe PRA '+plan.name+' ? Il doit être vide.'))return;
-  await api('/dr/plans/'+id,'DELETE');
-  toast('Groupe PRA supprimé');await refresh();return
- }
- if(a==='dr-site-new'){openDRSiteForm(null,Number(b.dataset.planId)||null);return}
- if(a==='dr-site-edit'){openDRSiteForm(id);return}
- if(a==='dr-site-delete'){
-  if(!confirm('Supprimer cette association PRA ? Les clusters, les agents et les VM ne seront pas modifiés.'))return;
-  await api('/dr/sites/'+id,'DELETE');toast('Site PRA supprimé sans action sur les clusters');await refresh();return
- }
- if(a==='dr-site-deploy-agent'){
-  const site=(state.drSites||[]).find(x=>x.id===id);
-  if(!site)return;
-  agentDeployForm();
-  const form=document.getElementById('agentDeployForm');
-  if(form){
-   form.elements.namedItem('group').value='dr_site_'+id;
-   form.elements.namedItem('name').value='pra-'+site.name.replace(/[^a-zA-Z0-9_-]/g,'-').slice(0,60);
-  }
-  toast('Installer un agent standard : il faudra ensuite le rattacher au site. Le service PRA autonome n’est pas encore développé.');
-  return
- }
- if(a==='dr-simulation-form'){openDRSimulationForm();return}
- if(a==='new-datacenter'){openDatacenterForm();return}if(a==='edit-datacenter'){openDatacenterForm(id);return}if(a==='test-datacenter'){const result=await api('/datacenters/'+id+'/test');modal('Diagnostic Proxmox · #'+id,'<div class="notice">'+e(result.message)+'</div>'+(result.checks||[]).map(v=>'<p><b>'+e(v.name)+'</b> : '+e(v.detail)+'</p>').join(''),'<button class="btn primary" data-action="modal-close">Fermer</button>');return}if(a==='discover-datacenter'){const result=await api('/datacenters/'+id+'/discover');openProxmoxDiscovery(id,result);return}
+  if(a==='new-datacenter'){openDatacenterForm();return}if(a==='edit-datacenter'){openDatacenterForm(id);return}if(a==='test-datacenter'){const result=await api('/datacenters/'+id+'/test');modal('Diagnostic Proxmox · #'+id,'<div class="notice">'+e(result.message)+'</div>'+(result.checks||[]).map(v=>'<p><b>'+e(v.name)+'</b> : '+e(v.detail)+'</p>').join(''),'<button class="btn primary" data-action="modal-close">Fermer</button>');return}if(a==='discover-datacenter'){const result=await api('/datacenters/'+id+'/discover');openProxmoxDiscovery(id,result);return}
  if(a==='proxmox-discovery-prev'||a==='proxmox-discovery-next'){
    if(state.proxmoxDiscovery){state.proxmoxDiscovery.page+=a==='proxmox-discovery-next'?1:-1;renderProxmoxDiscoveryResults();}
    return
@@ -2597,7 +1598,7 @@ async function handleClick(ev){const b=ev.target.closest('[data-action], [data-p
    const targetId=state.proxmoxDiscovery.dcId;
    const result=await api('/datacenters/'+targetId+'/discover');
    openProxmoxDiscovery(targetId,result);return
- }if(a==='assess-dr'){const vmid=Number(b.dataset.vmid);const data=await api('/datacenters/'+id+'/vms/'+vmid+'/dr-assessment');modal('Évaluation PRA · VM '+vmid,`<p class="notice">Lecture seule : aucune réplication n’a été lancée. Le statut PRA n’est pas validé.</p><p><b>${e(data.name||('VM '+vmid))}</b> — ${e(data.node)} (${e(data.source_status||'inconnu')})</p><h3>Disques / stockages</h3><ul>${data.disks.map(x=>`<li>${e(x.slot)} · ${e(x.storage||'inconnu')} · ${e(x.storage_type)} ${x.shared?'(partagé)':''}</li>`).join('')}</ul><h3>Modes à étudier</h3><ul>${data.options.map(x=>`<li><b>${e(x.engine)}</b> — ${e(x.purpose)}</li>`).join('')}</ul><h3>Risques / prérequis</h3><ul>${data.risks.map(r=>`<li>${e(r)}</li>`).join('')}</ul>`,`<button class="btn" data-action="modal-close">Fermer</button>`,true);return}if(a==='delete-datacenter'){if(!confirm('Supprimer ce datacenter ?'))return;await api('/datacenters/'+id,'DELETE');toast('Datacenter supprimé');await refresh();return}if(a==='filter'){state.filter=b.dataset.value;render();return}if(a==='create'){openEditor();return}if(a==='edit'){openEditor(id);return}if(a==='clone'){openEditor(id,true);return}if(a==='webhook'){await webhookManager(id);return}if(a==='rotate-webhook'){await rotateWebhook(id);return}if(a==='disable-webhook'){await disableWebhook(id);return}if(a==='modal-close'){closeModal();return}if(a==='run-job'){await runJob(id);return}if(a==='run-detail'){await openRun(id);return}if(a==='new-credential'){openCredentialBrowser(null,'new');return}if(a==='save-job'){await saveEditor();return}if(a==='select-step'){captureEditor();state.selectedStep=Number(b.dataset.index);renderEditor();return}if(a==='add-failure-step'){
+ }if(a==='delete-datacenter'){if(!confirm('Supprimer ce datacenter ?'))return;await api('/datacenters/'+id,'DELETE');toast('Datacenter supprimé');await refresh();return}if(a==='filter'){state.filter=b.dataset.value;render();return}if(a==='create'){openEditor();return}if(a==='edit'){openEditor(id);return}if(a==='clone'){openEditor(id,true);return}if(a==='webhook'){await webhookManager(id);return}if(a==='rotate-webhook'){await rotateWebhook(id);return}if(a==='disable-webhook'){await disableWebhook(id);return}if(a==='modal-close'){closeModal();return}if(a==='run-job'){await runJob(id);return}if(a==='run-detail'){await openRun(id);return}if(a==='new-credential'){openCredentialBrowser(null,'new');return}if(a==='save-job'){await saveEditor();return}if(a==='select-step'){captureEditor();state.selectedStep=Number(b.dataset.index);renderEditor();return}if(a==='add-failure-step'){
   captureEditor();
   const step=state.editor.steps_json[state.selectedStep];
   const next=addStep();
@@ -2617,71 +1618,6 @@ async function handleClick(ev){const b=ev.target.closest('[data-action], [data-p
   hydrateAdmins();return
  }if(a==='refresh-updates'){hydrateAdmins();return}}catch(ex){toast(ex.message,false)}}
 async function handleSubmit(ev){
- if(ev.target.id==='drVMSourceForm'){
-  ev.preventDefault();
-  const f=new FormData(ev.target);
-  const button=ev.target.querySelector('[type=submit]');
-  if(button)button.disabled=true;
-  try{
-   await openProtectedVMConfig(Number(f.get('dr_vm_plan')),
-    Number(f.get('dr_vm_source_dc')),Number(f.get('dr_vm_target_dc')));
-  }catch(ex){toast(ex.message,false);if(button)button.disabled=false}
-  return;
- }
- if(ev.target.id==='drVMConfigForm'){
-  ev.preventDefault();
-  const r=state.drVMOptions,f=new FormData(ev.target);
-  if(!r)return toast('Découverte de VM expirée, recommencer.',false);
-  const currentId=Number(ev.target.dataset.id)||0;
-  const body={
-   plan_id:r.plan_id,source_dc_id:r.source_dc_id,target_dc_id:r.target_dc_id,
-   source_vmid:Number(f.get('source_vmid')),target_vmid:Number(f.get('target_vmid')),
-   target_node:String(f.get('target_node')||''),target_storage:String(f.get('target_storage')||''),
-   interval_minutes:Number(f.get('interval_minutes')),engine:String(f.get('engine')),
-   reference:String(f.get('reference')||'').trim(),protection_note:String(f.get('protection_note')||'').trim()
-  };
-  if((r.target_vmids_in_use||[]).includes(body.target_vmid)&&!currentId)
-   return toast('VMID cible déjà utilisé sur le dernier inventaire : sélectionner un VMID libre',false);
-  if(!currentId && f.get('activate_lab')==='yes'){
-   if(body.engine!=='qmp_live_incremental')return toast('Choisir le moteur QMP pour amorcer la protection',false);
-   if(String(f.get('lab_confirmation')||'').trim()!=='DISPOSABLE-LAB-ONLY')
-    return toast('Confirmer exactement DISPOSABLE-LAB-ONLY pour autoriser la copie de recette',false);
-   body.activate_lab=true;
-   body.lab_confirmation='DISPOSABLE-LAB-ONLY';
-  }
-  const button=ev.target.querySelector('[type=submit]');
-  if(button)button.disabled=true;
-  try{
-   const result=await api(currentId?'/dr/vms/'+currentId:'/dr/vms',
-     currentId?'PUT':'POST',body);
-   closeModal();state.drProtectedVMs=(await api('/dr/vms')).items;
-   state.drVMPlanFilter=String(body.plan_id);
-   showPage('protected-vms');
-   toast(result.activation
-    ?'VM #'+body.source_vmid+' enregistrée : préparation REP_ et copie initiale lancées, consulter Réplication LVM'
-    :'VM #'+body.source_vmid+' enregistrée : aucune copie lancée');
-  }catch(ex){toast(ex.message,false);if(button)button.disabled=false}
-  return;
- }
-
- if(ev.target.id==='drPlanForm'){
-  ev.preventDefault();
-  const f=new FormData(ev.target),id=Number(ev.target.dataset.id)||0;
-  try{
-   const result=await api(id?'/dr/plans/'+id:'/dr/plans',id?'PUT':'POST',{
-    name:String(f.get('dr_plan_name')||'').trim(),
-    description:String(f.get('dr_plan_description')||'').trim()
-   });
-   // Fetch these two resources independently of all other admin APIs;
-   // one unrelated vault/API error must not leave a stale group title.
-   state.drPlans=(await api('/dr/plans')).items;
-   state.drSites=(await api('/dr/sites')).items;
-   closeModal();showPage('datacenters');
-   toast('Groupe PRA '+(result.plan?.name||String(f.get('dr_plan_name')||''))+' enregistré et actualisé');
-  }catch(ex){toast(ex.message,false)}
-  return
- }
-
  if(ev.target.id==='agentConnectionSettingsForm'){
   ev.preventDefault();
   const f=new FormData(ev.target);
@@ -2724,8 +1660,7 @@ async function handleSubmit(ev){
   if(!f.get('credential_id'))return toast('Choisir une clé SSH du coffre.',false);
   if(!state.agentSettings?.configured)return toast('Configurer d’abord l’URL HTTPS des agents depuis Agents → Paramètres.',false);
   if(!f.has('approved'))return toast('Confirmer explicitement le déploiement.',false);
-  if(f.has('enable_pra')&&!f.has('enable_proxmox'))return toast('Activer Proxmox avant le module PRA passif.',false);
-  if(!confirm('Installer l’agent unique OrigamiTasks sur '+ids.length+' nœud(s) du cluster '+fleet.datacenter+' ?')){
+    if(!confirm('Installer l’agent unique OrigamiTasks sur '+ids.length+' nœud(s) du cluster '+fleet.datacenter+' ?')){
    return
   }
   const button=form.querySelector('[type="submit"]');if(button)button.disabled=true;
@@ -2733,7 +1668,7 @@ async function handleSubmit(ev){
    const result=await api('/datacenters/'+dcId+'/agents/deploy','POST',{
     group_id:fleet.group_id,server_ids:ids,
     credential_id:Number(f.get('credential_id')),
-    enable_proxmox:f.has('enable_proxmox'),enable_pra:f.has('enable_pra'),
+    enable_proxmox:f.has('enable_proxmox'),
     approved:true
    });
    closeModal();
@@ -2746,7 +1681,7 @@ async function handleSubmit(ev){
  if(ev.target.id==='agentModulesForm'){
   ev.preventDefault();
   const f=new FormData(ev.target),id=Number(ev.target.dataset.id);
-  const body={standard:true,proxmox:f.has('proxmox'),pra:f.has('pra')};
+  const body={standard:true,proxmox:f.has('proxmox')};
   const btn=ev.target.querySelector('[type="submit"]');
   if(btn)btn.disabled=true;
   try{
@@ -2778,38 +1713,6 @@ async function handleSubmit(ev){
    closeModal();toast('Agent désinstallé sur la cible et token révoqué');
    await refresh();
   }catch(ex){toast(ex.message,false);if(button)button.disabled=false}
-  return
- }
-
- if(ev.target.id==='drSiteForm'){
-  ev.preventDefault();
-  const f=new FormData(ev.target),id=Number(ev.target.dataset.id)||0;
-  const body={plan_id:Number(f.get('dr_plan'))||null,name:String(f.get('dr_site_name')||'').trim(),
-              role:String(f.get('dr_role')||'other'),
-              storage_profile:String(f.get('dr_storage')||'auto'),
-              datacenter_ids:f.getAll('dr_dc').map(Number),
-              agent_ids:f.getAll('dr_agent').map(Number)};
-  try{
-   await api(id?'/dr/sites/'+id:'/dr/sites',id?'PUT':'POST',body);
-   closeModal();toast(id?'Site PRA mis à jour':'Site PRA déclaré');await refresh();showPage('datacenters');
-  }catch(ex){toast(ex.message,false)}
-  return
- }
- if(ev.target.id==='drSimulationForm'){
-  ev.preventDefault();
-  const f=new FormData(ev.target),selectedPlan=Number(f.get('dr_sim_plan'));
-  const src=(state.drSites||[]).find(s=>s.id===Number(f.get('dr_source')));
-  const dst=(state.drSites||[]).find(s=>s.id===Number(f.get('dr_target')));
-  if(!src||!dst||src.plan_id!==selectedPlan||dst.plan_id!==selectedPlan)
-   return toast('Simulation entre groupes PRA différents interdite',false);
-  try{
-   const result=await api('/dr/simulate','POST',{
-    source_site_id:Number(f.get('dr_source')),target_site_id:Number(f.get('dr_target')),
-    scenario:String(f.get('dr_scenario'))
-   });
-   state.drSimulations=(await api('/dr/simulations')).items;
-   showDRSimulationResult(result);
-  }catch(ex){toast(ex.message,false)}
   return
  }
 
@@ -2950,23 +1853,6 @@ async function bootstrap(){document.addEventListener('submit',handleSubmit);
   graphZoomTo((state.graphZoom||1)*(ev.deltaY>0?0.9:1.1),ev.clientX,ev.clientY);
  },{passive:false});
 try{initTheme();decorateSidebar()}catch(ex){console.error('OrigamiTasks initialisation:',ex)}try{const r=await api('/me');state.user=r.user;$('#auth').hidden=true;$('#application').hidden=false;$('#adminNav').hidden=!roleAdmin();if(!roleAdmin())$$('.side-admin').forEach(x=>x.hidden=true);$('#userAvatar').textContent=initials();await load();showPage('dashboard')}catch{$('#auth').hidden=false;$('#application').hidden=true}document.addEventListener('click',handleClick);document.addEventListener('input',ev=>{
- if(ev.target.closest('#drVMConfigForm')&&ev.target.name==='target_vmid'){
-  const status=document.getElementById('praVMIDStatus'),occupied=state.drVMOptions?.target_vmids_in_use||[];
-  if(status){const n=Number(ev.target.value);
-    status.textContent=Number.isInteger(n)&&n>=100
-       ?(occupied.includes(n)?'VMID occupé dans le dernier inventaire : utiliser Vérifier VMID':'VMID apparemment libre — vérifier avant la création')
-       :'VMID non valide';
-  }
- }
- if(ev.target.id==='praVMSearch'){
-  const selector=document.querySelector('#drVMConfigForm [name="source_vmid"]'),q=ev.target.value.toLowerCase().trim();
-  if(selector){const prev=selector.value;
-    const choices=(state.drVMOptions?.vms||[]).filter(v=>(v.name+' '+v.vmid+' '+v.node).toLowerCase().includes(q))
-       .sort((a,b)=>a.name.localeCompare(b.name,'fr',{sensitivity:'base',numeric:true}));
-    selector.innerHTML=option(choices.map(v=>[v.vmid,v.name+' — #'+v.vmid+' · '+v.node+' ['+v.status+']']),prev);
-    if(choices.some(v=>String(v.vmid)===prev))selector.value=prev;
-  }
- }
  if(ev.target.id==='credentialSearch'){state.credentialSearch=ev.target.value;filterCredentialRows()}
  if(ev.target.matches('#credentialTestForm [name="manual_host"]')){
   const panel=document.getElementById('sshHostTrustPanel');
@@ -2980,45 +1866,6 @@ try{initTheme();decorateSidebar()}catch(ex){console.error('OrigamiTasks initiali
  if(ev.target.id==='proxmoxResourceSearch'&&state.proxmoxDiscovery){state.proxmoxDiscovery.query=ev.target.value;state.proxmoxDiscovery.page=0;renderProxmoxDiscoveryResults();}
  if(ev.target.id==='proxmoxDcSearch'){const q=ev.target.value.toLowerCase().trim();$$('[data-dc-search]').forEach(card=>card.hidden=!card.dataset.dcSearch.includes(q));}
  if(ev.target.id==='catalogSearch'){const q=ev.target.value.toLowerCase().trim();$$('.catalog-search-item').forEach(card=>card.hidden=!card.dataset.search.includes(q));}});document.addEventListener('change',async ev=>{
- if(ev.target.id==='drVMPlanFilter'){
-  state.drVMPlanFilter=String(ev.target.value||'all');render();return;
- }
- if(ev.target.name==='source_vmid'&&ev.target.closest('#drVMConfigForm')){
-  const form=ev.target.closest('form'),r=state.drVMOptions;
-  const vm=(r?.vms||[]).find(x=>x.vmid===Number(ev.target.value));
-  if(vm&&!state.drVMWizard?.existingId){
-   const used=new Set(r.target_vmids_in_use||[]);
-   let candidate=vm.vmid;
-   while(used.has(candidate)&&candidate<999999999)candidate++;
-   if(!used.has(candidate)){
-    form.elements.namedItem('target_vmid').value=candidate;
-    const status=document.getElementById('praVMIDStatus');
-    if(status)status.textContent='Proposition libre #'+candidate+' (dernier inventaire) — vérification en temps réel disponible';
-   }
-  }
-  return;
- }
- if(ev.target.name==='dr_vm_plan'&&ev.target.closest('#drVMSourceForm')){
-  const form=ev.target.closest('form'),planId=Number(ev.target.value);
-  const src=drVMClusters(planId,'primary'),dst=drVMClusters(planId,'standby');
-  form.elements.namedItem('dr_vm_source_dc').innerHTML=option(src.map(x=>[x.id,x.name]),src[0]?.id);
-  form.elements.namedItem('dr_vm_target_dc').innerHTML=option(dst.map(x=>[x.id,x.name]),dst[0]?.id);
-  return;
- }
-
- if(ev.target.name==='dr_sim_plan'&&ev.target.closest('#drSimulationForm')){
-  const planId=Number(ev.target.value);
-  const sites=(state.drSites||[]).filter(site=>site.plan_id===planId);
-  const form=ev.target.closest('form');
-  const sources=form.elements.namedItem('dr_source'),targets=form.elements.namedItem('dr_target');
-  if(sources&&targets){
-   const options=sites.map(site=>[site.id,site.name+' ('+site.role+')']);
-   sources.innerHTML=option(options,sites.find(s=>s.role==='primary')?.id||sites[0]?.id);
-   targets.innerHTML=option(options,sites.find(s=>s.role==='standby')?.id||sites[1]?.id);
-   sources.value=String(sites.find(s=>s.role==='primary')?.id||sites[0]?.id||'');
-   targets.value=String(sites.find(s=>s.role==='standby')?.id||sites[1]?.id||'');
-  }
- }
  if(ev.target.matches('[data-ssh-filter-group]'))sshRefreshPicker(ev.target.closest('[data-ssh-picker]'));
  if(ev.target.id==='sshInventoryGroupFilter'){state.sshInventoryGroupFilter=ev.target.value;render();}
  if(ev.target.closest('#credentialTestForm')){

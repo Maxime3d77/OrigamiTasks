@@ -247,25 +247,6 @@
 @media(max-width:580px){.proxmox-discovery-tools{grid-template-columns:minmax(0,1fr)}.proxmox-discovery-pager{align-items:flex-start;flex-direction:column}}
 
 
-/* 0.3.14: readonly DR-site organization and fault simulation */
-.dr-sites-panel{margin:26px 0}
-.dr-sites-panel .panel-title{align-items:flex-start;flex-wrap:wrap}
-.dr-sites-panel .panel-title p{max-width:760px;line-height:1.55}
-.dr-sites-panel .tool-row{margin:0}
-.dr-sites-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}
-.dr-site-card{min-width:0}
-.dr-site-card .actions{display:flex;flex-wrap:wrap}
-.dr-site-card .actions .btn{flex:1 1 130px;white-space:normal}
-.dr-site-choices{border:1px solid var(--stroke);background:var(--panel2);padding:10px;border-radius:10px;display:flex;flex-direction:column;gap:6px;max-height:230px;overflow:auto}
-.dr-site-choice{display:flex;gap:10px;align-items:flex-start;cursor:pointer;padding:8px;border-radius:7px;font-size:12px}
-.dr-site-choice:hover{background:var(--glow)}
-.dr-site-choice input[type=checkbox]{width:17px;height:17px;flex:0 0 17px;margin:0}
-.dr-site-choice span{min-width:0;overflow-wrap:anywhere}
-.dr-sim-history{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid var(--stroke);padding:9px 0;font-size:12px}
-.dr-sim-history small{margin-left:auto}
-@media(max-width:720px){.dr-sites-panel .panel-title{flex-direction:column}.dr-site-card .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
-
-
 /* v0.3.15 overview with independently selected task, agent and Proxmox panels */
 .overview-tabs{display:flex;gap:9px;flex-wrap:wrap;margin:-7px 0 22px;padding:5px;border:1px solid var(--stroke);border-radius:12px;background:var(--panel)}
 .overview-tabs button{flex:1 1 185px;min-height:43px;padding:10px 15px;border:1px solid transparent;border-radius:9px;color:var(--muted);background:transparent;font-size:12px;font-weight:720;text-align:center}
@@ -286,7 +267,7 @@
 @media(max-width:760px){.overview-tabs{flex-direction:column}.overview-tabs button{flex:0 1 auto;text-align:left}.overview-panel .stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.agent-action-buttons{min-width:170px}}
 
 
-/* v0.3.16 unified agent Standard/Proxmox/PRA role manager */
+/* v0.3.16 unified agent Standard/Proxmox role manager */
 .agent-module-choices{display:flex;flex-direction:column;gap:9px;margin:16px 0}
 .agent-module-choice{display:flex;gap:13px;align-items:flex-start;border:1px solid var(--stroke);background:var(--panel2);border-radius:11px;padding:15px;cursor:pointer;min-width:0}
 .agent-module-choice:has(input:disabled){opacity:.7;cursor:default}
@@ -307,8 +288,6 @@
 .fleet-node-row small,.fleet-deploy-row small{font-size:11px;color:var(--muted)}
 .fleet-node-row .btn{white-space:normal;flex:0 0 auto}
 .fleet-divider{border:0;border-top:1px solid var(--stroke);margin:22px 0}
-.fleet-site-pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;margin:18px 0}
-.fleet-site-pick .btn{min-height:48px;white-space:normal}
 @media(max-width:670px){.fleet-node-row{flex-wrap:wrap}.fleet-node-row .btn{flex:1 1 100%;max-width:100%}.fleet-node-list{max-height:420px}}
 
 
@@ -317,24 +296,10 @@
 .status.running,.status.queued,.status.pending,.status.planned,.status.awaiting_heartbeat{color:var(--yellow);background:color-mix(in srgb,var(--yellow) 13%,transparent);border:1px solid color-mix(in srgb,var(--yellow) 25%,transparent)}
 .status.failed,.status.offline,.status.interrupted,.status.revoked,.status.completed_with_errors,.status.BLOCKED{color:var(--danger);background:color-mix(in srgb,var(--danger) 13%,transparent);border:1px solid color-mix(in srgb,var(--danger) 25%,transparent)}
 .status.uninstalled,.status.paused,.status.not_configured,.status.unknown{color:var(--muted);background:var(--panel2);border:1px solid var(--stroke)}
-.agent-batch summary .dr-batch-summary{display:flex;align-items:center;gap:9px;flex-wrap:wrap;justify-content:flex-end;font-size:12px}
+.agent-batch summary .batch-summary{display:flex;align-items:center;gap:9px;flex-wrap:wrap;justify-content:flex-end;font-size:12px}
 .agent-batch-host .status{min-width:75px;justify-content:center}
-.dr-site-card .status{font-size:10px;line-height:1.1}
-.dr-site-card .status:before{width:5px;height:5px}
-.dr-site-card .hint .status{margin:3px;vertical-align:middle}
-.dr-plan-section{border-top:1px solid var(--stroke);padding:22px 0 10px;margin-top:18px}
-.dr-plan-section .panel-title{align-items:flex-start;flex-wrap:wrap}
-.dr-vm-actions{min-width:260px}
-.dr-vm-actions .btn{margin:2px 3px 2px 0;white-space:normal}
-.dr-vm-stat-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
-.dr-safety-notice{margin-bottom:22px;line-height:1.6}
-.dr-vm-test-history{padding:13px;border-bottom:1px solid var(--stroke)}
-.dr-vm-test-history p{font-size:12px;line-height:1.5;color:var(--muted)}
-.dr-vm-test-history:last-child{border:0}
-#drVMPlanFilter{max-width:270px}
-@media(max-width:950px){.dr-vm-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dr-vm-actions{min-width:185px}}
-@media(max-width:540px){.dr-vm-stat-grid{grid-template-columns:1fr}.agent-batch summary .dr-batch-summary{justify-content:flex-start}}
+@media(max-width:540px){.agent-batch summary .batch-summary{justify-content:flex-start}}
 
-/* PRA live replication state: verified, in progress, needs reconciliation */
+/* Shared execution status palette */
 .status.completed{color:var(--success);background:color-mix(in srgb,var(--success) 13%,transparent);border:1px solid color-mix(in srgb,var(--success) 25%,transparent)}
 .status.uncertain{color:var(--yellow);background:color-mix(in srgb,var(--yellow) 16%,transparent);border:1px solid color-mix(in srgb,var(--yellow) 32%,transparent)}

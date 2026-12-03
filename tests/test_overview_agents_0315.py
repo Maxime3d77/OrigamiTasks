@@ -169,7 +169,7 @@ def test_overview_tabs_and_agent_security_notices():
                  'function dashboardProxmox(', "data-action=\"overview-tab\"",
                  "function openAgentUninstallForm(", "agent_uninstall"):
         assert part in js or (part=='agent_uninstall' and '/uninstall' in js)
-    assert "moteur PRA absent" in js
+    assert "VM protégées PRA" not in js
     assert "CPUQuota=20%" in installer and "MemoryMax=192M" in installer
     assert "poll_interval_seconds" in linux and "poll_interval_seconds" in ps
     assert ".overview-tabs button.active" in css

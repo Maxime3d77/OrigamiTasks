@@ -32,4 +32,4 @@ HTTP REST calls support headers, bearer token and request body. FTP defaults to 
 
 ## Proxmox
 
-See [Proxmox & Disaster Recovery](proxmox.md) for discovery, security and detailed replication decisions.
+See [Proxmox task integration](proxmox.md) for inventory, authorization and approved workflow operations.

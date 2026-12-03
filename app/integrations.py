@@ -172,19 +172,20 @@ def proxmox_task(opts, load_credential, timeout):
     except (TypeError,ValueError):raise IntegrationError('VMID invalide')
     if not re.fullmatch(r'[a-zA-Z0-9_.-]{1,100}',node) or not 100 <= vmid <= 999999999:
         raise IntegrationError('Nœud ou VMID invalide')
-    # OrigamiTasks must not start/reboot a designated standby via its own
-    # workflow API. This is only an application-side guard: direct PVE CLI,
-    # GUI, HA or other API tokens are NOT covered, hence no true fencing.
-    if action in ('start','reboot'):
+    # Retired PRA replicas may still exist in a historical database. Never
+    # silently start an old standby VM from a workflow on upgrade.
+    if action in ('start', 'reboot'):
         with db.session() as con:
-            standby=con.execute(
-                "SELECT id FROM dr_protected_vms WHERE target_dc_id=? AND target_vmid=?",
-                (dc["id"],vmid)
+            historical = con.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='dr_protected_vms'"
             ).fetchone()
-        if standby:
-            raise IntegrationError(
-                "Démarrage interdit : VM de secours PRA. "
-                "Bascule contrôlée et fencing non encore opérationnels.")
+            if historical:
+                standby = con.execute(
+                    "SELECT 1 FROM dr_protected_vms WHERE target_dc_id=? AND target_vmid=?",
+                    (dc["id"], vmid)
+                ).fetchone()
+                if standby:
+                    raise IntegrationError("Ancienne VM de secours : démarrage volontaire bloqué pour sécurité")
     # Fail closed: confirm target is the expected QEMU VM before a power action.
     resources=discover_datacenter(dc,cred,timeout)
     if not any(r.get('type')=='qemu' and r.get('vmid')==vmid and r.get('node')==node for r in resources):
@@ -194,93 +195,3 @@ def proxmox_task(opts, load_credential, timeout):
     return json.dumps({'datacenter':dc['name'],'vmid':vmid,'action':action,'upid':upid},ensure_ascii=False)
 
 
-def _disk_size_bytes(value):
-    """Parse declared PVE disk sizes; unknown is NOT the same as zero bytes."""
-    from decimal import Decimal, InvalidOperation, ROUND_CEILING
-    if not isinstance(value, str):
-        return None
-    declared = [p[5:] for p in value.split(",")[1:] if p.startswith("size=")]
-    if len(declared) != 1:
-        return None
-    match = re.fullmatch(r"([0-9]+(?:\.[0-9]{1,4})?)([KMGTPE]?)",
-                         declared[0], re.IGNORECASE)
-    if not match:
-        return None
-    try:
-        amount = Decimal(match.group(1))
-        suffix = match.group(2).upper()
-        factor = 1024 ** ("KMGTPE".index(suffix) + 1) if suffix else 1
-        result = int((amount * factor).to_integral_value(rounding=ROUND_CEILING))
-    except (InvalidOperation, OverflowError):
-        return None
-    return result if 1024 <= result <= 1 << 60 else None
-
-
-def assess_vm_dr(dc, cred, vmid, timeout=20):
-    """Read-only storage-aware assessment, never a replication plan or failover approval.
-
-    Storage type is derived from PVE /storage metadata, not guessed from disk names.
-    Results deliberately avoid claiming operational readiness or an RPO.
-    """
-    try:
-        vmid = int(vmid)
-    except (TypeError, ValueError):
-        raise IntegrationError('VMID invalide')
-    if not 100 <= vmid <= 999999999:
-        raise IntegrationError('VMID invalide')
-    cred=dict(cred,ca_cert=dc.get('ca_cert') or cred.get('ca_cert') or '',
-              skip_tls_verification=bool(dc.get('skip_tls_verification', False)))
-    inventory = discover_datacenter(dc, cred, timeout)
-    matches = [r for r in inventory if r.get('type') == 'qemu' and r.get('vmid') == vmid]
-    if len(matches) != 1:
-        raise IntegrationError('VM QEMU introuvable dans l’inventaire')
-    vm = matches[0]
-    node = str(vm.get('node') or '')
-    if not re.fullmatch(r'[A-Za-z0-9_.-]{1,100}', node):
-        raise IntegrationError('Nœud Proxmox invalide')
-    conf = proxmox_request(dc['url'], cred,
-                           f'/api2/json/nodes/{quote(node)}/qemu/{vmid}/config', timeout)
-    storage_items = proxmox_request(dc['url'], cred, '/api2/json/storage', timeout)
-    if not isinstance(conf, dict) or not isinstance(storage_items, list):
-        raise IntegrationError('Configuration VM ou stockages indisponibles')
-    types = {str(x.get('storage')): {'type': x.get('type', 'unknown'),
-             'shared': bool(x.get('shared', 0))} for x in storage_items
-             if isinstance(x, dict) and isinstance(x.get('storage'), str)}
-    drives = []
-    for key, value in sorted(conf.items()):
-        if not re.fullmatch(r'(?:scsi|virtio|sata|ide)\d+', key) or not isinstance(value,str):
-            continue
-        volume = value.split(',', 1)[0]
-        if "media=cdrom" in value or volume=="none":
-            continue
-        # Disk entries may reference a storage pool or special values like cdrom/none.
-        pool = volume.split(':', 1)[0] if ':' in volume else ''
-        meta = types.get(pool, {'type': 'unknown', 'shared': False})
-        detail = {'slot': key, 'storage': pool or None,
-                  'storage_type': meta['type'], 'shared': meta['shared'],
-                  'snapshot_capability': 'not_verified'}
-        declared_size = _disk_size_bytes(value)
-        if declared_size is not None:
-            detail['size_bytes'] = declared_size
-        drives.append(detail)
-    unique_types = sorted({d['storage_type'] for d in drives})
-    risks = ['No source fencing check, destination disk mapping, write-order guarantee or DR validation has been performed.',
-             'Never boot a standby clone while the source may still be writing.']
-    if any(t in ('iscsi','iscsidirect','lvm','lvmthin') for t in unique_types):
-        risks.append('Block/iSCSI storage: evaluate vendor array snapshots, replication, consistency groups and LUN ownership. rsync of live block devices is unsafe.')
-    options = [
-      {'engine': 'pbs_backup_sync_restore', 'status': 'requires_design',
-       'purpose': 'Periodic recovery points; a backup requires restore before boot.'},
-      {'engine': 'storage_array_replication', 'status': 'requires_vendor_validation',
-       'purpose': 'Potentially low-lag mirror depending on the array, consistency and fencing.'},
-      {'engine': 'remote_migration', 'status': 'requires_pdm_and_mapping_validation',
-       'purpose': 'Moves an active VM; not a continuously maintained standby.'},
-    ]
-    if drives and all(t == 'zfspool' for t in unique_types):
-        options.append({'engine':'pvesr', 'status':'intra_cluster_only',
-                        'purpose':'Native PVE local ZFS replication within one cluster, not generic cross-cluster DR.'})
-    return {'datacenter':dc['name'], 'vmid':vmid, 'name':vm.get('name'),
-            'node':node, 'source_status':vm.get('status'), 'disks':drives,
-            'storage_types':unique_types,'options':options, 'risks':risks,
-            'ready_to_failover':False, 'replication_active':False,
-            'note':'Read-only exploratory assessment; no snapshot, copy, migration, or replication was executed.'}
