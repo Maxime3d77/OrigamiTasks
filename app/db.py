@@ -210,7 +210,7 @@ def initialize():
             ("agents", "memory_mb", "REAL"),
             ("agents", "uninstalled_at", "TEXT"),
             ("agents", "installed_controller_url", "TEXT"),
-            ("agents", "modules_json", "TEXT NOT NULL DEFAULT '{\"standard\":true,\"proxmox\":false,\"pra\":false}'"),
+            ("agents", "modules_json", "TEXT NOT NULL DEFAULT '{\"standard\":true,\"proxmox\":false}'"),
             ("agents", "modules_revision", "INTEGER NOT NULL DEFAULT 1"),
             ("agents", "modules_applied_revision", "INTEGER NOT NULL DEFAULT 0"),
             ("agents", "modules_reported_json", "TEXT NOT NULL DEFAULT '{}'"),
