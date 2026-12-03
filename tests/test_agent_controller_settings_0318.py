@@ -167,11 +167,11 @@ def test_windows_user_interface_is_workflows_only():
     root=Path(__file__).resolve().parents[1]
     js=(root/'static/app.js').read_text(encoding='utf-8')
     windows=(root/'agents/windows/agent.ps1').read_text(encoding='utf-8')
-    assert "Agent Windows : uniquement le module Standard" in js
+    assert "Agent Windows : tâches et scripts PowerShell uniquement." in js
     assert "proxmox=$false" in windows
     assert "proxmox='unsupported'" in windows
     assert 'agentConnectionSettingsForm' in js
-    assert "enable_pra" in js
-    assert 'PRA préparatoire (facultatif)' in js
+    assert "enable_pra" not in js
+    assert 'PRA préparatoire (facultatif)' not in js
     assert 'agent-settings-open' in js
     assert 'install' in (root/'app/agent_uninstall.py').read_text(encoding='utf-8').lower()
