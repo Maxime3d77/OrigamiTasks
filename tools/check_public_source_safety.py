@@ -10,6 +10,7 @@ branches, pull request discussions and clones need separate handling.
 """
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
@@ -34,6 +35,12 @@ RULES = {
         r"(?i)\b(?:[a-z0-9_-]+\.)*infra\.(?!example\.(?:org|com|net)\b)"
         r"[a-z0-9.-]+\b"
     ),
+    "internal DNS suffix": re.compile(
+        r"(?i)\b(?:[a-z0-9-]+\.)+[a-z0-9-]+\.(?:local|lan|internal|corp|intranet)\b"
+    ),
+    "site-specific resource identifier": re.compile(
+        r"(?i)\b(?:vm|lxc|srv|node)-[a-z]{2}-[a-z0-9]+(?:-[a-z0-9]+)*\b"
+    ),
     "GitHub token pattern": re.compile(r"\bgh[pousr]_[A-Za-z0-9_]{20,}\b"),
     "Google client secret pattern": re.compile(r"\bGOCSPX-[A-Za-z0-9_-]{15,}\b"),
     "AWS access key pattern": re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
@@ -56,6 +63,17 @@ def unsafe_matches(text: str) -> list[tuple[int, str]]:
                     continue
             line = text.count("\n", 0, match.start()) + 1
             issues.append((line, label))
+    # Optional private denylist stays outside Git; one literal per line.
+    # This permits organization-specific checks without publishing the names.
+    denylist = os.environ.get("PUBLIC_SOURCE_PRIVATE_TERMS_FILE")
+    if denylist:
+        for term in Path(denylist).read_text(encoding="utf-8").splitlines():
+            term = term.strip()
+            if not term or term.startswith("#"):
+                continue
+            pattern = re.compile(r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])", re.IGNORECASE)
+            for match in pattern.finditer(text):
+                issues.append((text.count("\n", 0, match.start()) + 1, "private denylist match"))
     return sorted(set(issues))
 
 
@@ -76,6 +94,9 @@ def main() -> int:
         except UnicodeDecodeError:
             continue
         count += 1
+        for line, label in unsafe_matches(name + "\n"):
+            print(f"Tracked path flagged: {label}", file=sys.stderr)
+            failures += 1
         for line, label in unsafe_matches(content):
             # Do not log leaked tokens or the offending hostname itself.
             print(f"{name}:{line}: {label}", file=sys.stderr)
