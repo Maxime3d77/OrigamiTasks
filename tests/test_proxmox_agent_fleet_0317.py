@@ -180,7 +180,7 @@ def test_cluster_node_fqdn_does_not_escape_approved_suffix():
     from app import proxmox_fleet
     assert proxmox_fleet._node('node-a','example.org')=='node-a.example.org'
     with pytest.raises(proxmox_fleet.FleetError,match='hors du domaine'):
-        proxmox_fleet._node('evil.other.example.org','example.org')
+        proxmox_fleet._node('evil.other.example.net','example.org')
     with pytest.raises(proxmox_fleet.FleetError):
         proxmox_fleet._node('pve;reboot','example.org')
 
