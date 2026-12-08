@@ -67,7 +67,7 @@ def normalize(payload,job):
                 raise FormError('Service SSH : utiliser exactement systemctl restart '+token+' ou sudo -n systemctl restart '+token)
         choices=item.get('choices')
         if not isinstance(choices,list) or not 1<=len(choices)<=500 or any(not isinstance(v,str) or len(v)>253 for v in choices):
-            raise FormError('Liste de choix invalide')
+            raise FormError('Valeurs autorisées : renseigner de 1 à 500 choix pour '+label)
         choices=list(dict.fromkeys(choices))
         for value in choices:
             if binding=='ansible_mode':

@@ -235,6 +235,39 @@ def _ssh(command, opts, cred, timeout):
             client.close()
 
 
+
+def discover_ansible_hosts(step):
+    """Admin-only caller; use the saved SSH target and vault identity."""
+    opts=dict(step.get('config') or {})
+    mode=opts.get('connection_mode')
+    if mode not in (None,'manual','vault'):
+        raise StepError('Mode de connexion invalide')
+    if mode=='vault':
+        for key in ('host','port'): opts.pop(key,None)
+    elif mode=='manual':
+        opts.pop('ssh_server_id',None)
+    if any('{{' in str(opts.get(k,'')) for k in ('host','port','ssh_server_id','credential_id')):
+        raise StepError('Découverte : connexion SSH fixe requise')
+    if not opts.get('credential_id'):
+        raise StepError('Identifiant SSH du coffre requis')
+    cred=credential(opts['credential_id'])
+    command=integrations.ansible_inventory_command(opts)
+    code,output=_ssh(command,dict(opts,_ansible_console=True),cred,min(60,config.MAX_STEP_SECONDS))
+    # Do not return stdout/stderr or arbitrary inventory variables to the UI.
+    if code!=0:
+        raise StepError('Lecture de l’inventaire impossible (code '+str(code)+')')
+    lines=[line for line in output.splitlines() if line.startswith('ORIGAMI_INVENTORY_HOSTS=')]
+    if len(lines)!=1:
+        raise StepError('Réponse inventaire invalide ou trop volumineuse')
+    try: hosts=json.loads(lines[0].split('=',1)[1])
+    except ValueError as exc: raise StepError('Réponse inventaire invalide') from exc
+    if not isinstance(hosts,list) or not hosts or any(not isinstance(h,str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.-]{0,149}',h) or '..' in h or h.lower() in ('all','ungrouped','localhost') for h in hosts):
+        raise StepError('Aucun hôte individuel compatible trouvé dans l’inventaire')
+    if len(hosts)>500:
+        raise StepError('Inventaire de plus de 500 hôtes : renseigner une sélection de 500 hôtes maximum')
+    return sorted(set(hosts))
+
+
 def execute(step, ctx):
     typ = step.get('type')
     if callable(ctx.get('cancel_check')) and ctx['cancel_check']():

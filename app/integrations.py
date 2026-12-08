@@ -128,7 +128,7 @@ def matrix_message(opts, cred, run_id, step_id, timeout):
     return 'Matrix : événement envoyé '+str(result.get('event_id',''))[:200]
 
 
-def ansible_command(opts):
+def ansible_paths(opts):
     """Build a quoted ansible-playbook invocation on the SSH runner.
 
     Without a workdir, preserve the original managed directory layout.
@@ -170,6 +170,11 @@ def ansible_command(opts):
     if binary != 'ansible-playbook' and (
             not path_ok(binary, absolute=True) or binary.rsplit('/',1)[-1] != 'ansible-playbook'):
         raise IntegrationError('Exécutable Ansible : chemin absolu vers ansible-playbook attendu')
+    return workdir, playbook, inventory, binary
+
+
+def ansible_command(opts):
+    workdir, playbook, inventory, binary = ansible_paths(opts)
     cmd=(['env','PYTHONUNBUFFERED=1','ANSIBLE_FORCE_COLOR=1','ANSIBLE_NOCOLOR=0'] if opts.get('_unbuffered') is True else [])+[binary,'-i',inventory,playbook]
     if opts.get('limit'):
         limit=str(opts['limit']).strip()
@@ -194,6 +199,43 @@ def ansible_command(opts):
     if opts.get('load_profile') is True:
         command = 'bash -c '+shlex.quote('set -e; if [ -f "$HOME/.profile" ]; then . "$HOME/.profile"; fi; '+command)
     return command
+
+# Extract only inventory aliases on the remote runner. Host variables (which
+# may contain secrets) never cross the SSH channel as inventory JSON.
+INVENTORY_HOSTS_SCRIPT = """
+import json, re, sys
+data = json.load(sys.stdin)
+groups = set(data) - {'_meta'}
+hosts = set(data.get('_meta', {}).get('hostvars', {}))
+for name in groups:
+    hosts.update(data[name].get('hosts', []))
+safe = sorted(h for h in hosts if isinstance(h, str)
+              and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.-]{0,149}', h)
+              and '..' not in h and h not in groups
+              and h.lower() not in ('all', 'ungrouped', 'localhost'))
+print('ORIGAMI_INVENTORY_HOSTS=' + json.dumps(safe, ensure_ascii=True))
+"""
+
+
+def ansible_inventory_command(opts):
+    workdir, _, inventory, binary = ansible_paths(opts)
+    if any('{{' in str(opts.get(k,'')) for k in ('workdir','playbook','inventory','ansible_binary','extra_vars')):
+        raise IntegrationError('Découverte : les chemins et variables Ansible doivent être fixes')
+    binary = binary.rsplit('/',1)[0]+'/ansible-inventory' if '/' in binary else 'ansible-inventory'
+    args = ['env','ANSIBLE_NOCOLOR=1','ANSIBLE_FORCE_COLOR=0',binary,'-i',inventory,'--list']
+    variables = opts.get('extra_vars') or {}
+    if isinstance(variables,str):
+        try: variables=json.loads(variables)
+        except (ValueError,TypeError) as exc: raise IntegrationError('Variables Ansible JSON invalides') from exc
+    if not isinstance(variables,dict) or len(json.dumps(variables))>10000:
+        raise IntegrationError('Variables Ansible JSON invalides')
+    if variables:
+        args += ['--extra-vars',json.dumps(variables,separators=(',',':'),ensure_ascii=True)]
+    command=' '.join(shlex.quote(x) for x in args)+' | python3 -c '+shlex.quote(INVENTORY_HOSTS_SCRIPT)
+    if workdir: command='cd -- '+shlex.quote(workdir)+' && '+command
+    if opts.get('load_profile') is True:
+        command='if [ -f "$HOME/.profile" ]; then . "$HOME/.profile" || exit $?; fi; '+command
+    return 'bash -o pipefail -c '+shlex.quote(command)
 
 
 def proxmox_request(origin, cred, path, timeout=20, method='GET', data=None):

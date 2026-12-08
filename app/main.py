@@ -931,6 +931,26 @@ def portal_forms(request:Request):
     return {'items':items}
 
 
+@app.post('/api/admin/portal/ansible-hosts')
+def portal_ansible_hosts(payload:dict[str,Any],request:Request):
+    user=security.require(request,role='admin',mutate=True)
+    if set(payload)!={'job_id','step_id'} or type(payload['job_id']) is not int or not isinstance(payload['step_id'],str):
+        raise HTTPException(422,'Sélectionner un workflow et une étape Ansible')
+    with db.session() as con:
+        job=get_job(con,payload['job_id'])
+    step=next((s for s in job['steps_json'] if s['id']==payload['step_id'] and s['type']=='ansible'),None)
+    if not step: raise HTTPException(422,'Étape Ansible introuvable')
+    from . import executor
+    try: hosts=executor.discover_ansible_hosts(step)
+    except (executor.StepError,integrations.IntegrationError) as exc:
+        # Fixed messages only; never expose remote output or credentials.
+        raise HTTPException(422,'Découverte impossible : vérifier la connexion SSH, ansible-inventory et le chemin de l’inventaire (aucune cible ajoutée).') from None
+    except Exception:
+        raise HTTPException(422,'Découverte impossible : erreur de connexion ou réponse invalide (aucune cible ajoutée).') from None
+    db.audit(user['username'],'portal.inventory',job['id'],str(len(hosts))+' hôtes découverts')
+    return {'items':hosts}
+
+
 @app.get('/api/admin/portal/forms')
 def admin_portal_forms(request:Request):
     security.require(request,role='admin')

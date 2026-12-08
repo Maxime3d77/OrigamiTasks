@@ -228,7 +228,7 @@ function drawPortalEditor(){
  const input=(key,label,value)=>'<label class="field"><span>'+label+'</span><input name="'+key+'" value="'+e(value||'')+'"></label>';
  const area=(key,label,value)=>'<label class="field full"><span>'+label+'</span><textarea name="'+key+'" rows="3">'+e(value||'')+'</textarea></label>';
  const check=(key,label)=>'<label class="field checkbox"><input type="checkbox" name="'+key+'" '+(d[key]?'checked':'')+'><span>'+label+'</span></label>';
- const fieldRows=d.fields.map((f,i)=>'<div class="panel" data-portal-field><div class="panel-title"><b>Champ '+(i+1)+'</b><button type="button" class="btn tiny danger" data-action="portal-remove-field" data-index="'+i+'">Supprimer</button></div><div class="form-grid">'+input('key','Nom technique',f.key)+input('label','Libellé visible',f.label)+selectField('Étape cible','step_id',[['','Sélectionner'],...(job?.steps_json||[]).filter(s=>['ansible','ssh'].includes(s.type)).map(s=>[s.id,s.name])],f.step_id)+selectField('Liaison','binding',portalBindings,f.binding)+area('choices','Valeurs autorisées (une par ligne)',f.choices.join('\n'))+input('default','Valeur par défaut (facultative)',f.default)+'</div><p class="hint">Modes : execute, check, syntax_check, list_hosts. Pour un service SSH, utiliser la commande exacte systemctl restart {{ var.nom }} (ou sudo -n), avec le même nom technique.</p></div>').join('');
+ const fieldRows=d.fields.map((f,i)=>'<div class="panel" data-portal-field><div class="panel-title"><b>Champ '+(i+1)+'</b><button type="button" class="btn tiny danger" data-action="portal-remove-field" data-index="'+i+'">Supprimer</button></div><div class="form-grid">'+input('key','Nom technique',f.key)+input('label','Libellé visible',f.label)+selectField('Étape cible','step_id',[['','Sélectionner'],...(job?.steps_json||[]).filter(s=>['ansible','ssh'].includes(s.type)).map(s=>[s.id,s.name])],f.step_id)+selectField('Liaison','binding',portalBindings,f.binding)+area('choices','Valeurs autorisées (une par ligne)',f.choices.join('\n'))+'<div class="field full"><button type="button" class="btn" data-action="portal-import-hosts">Importer les hôtes depuis Ansible</button><p class="hint">Pour une liaison Ansible : limite des hôtes, sélectionner l’étape cible puis importer les noms de l’inventaire. Vérifier la liste avant publication ; les autres liaisons restent manuelles.</p></div>'+input('default','Valeur par défaut (facultative)',f.default)+'</div><p class="hint">Modes : execute, check, syntax_check, list_hosts. Pour un service SSH, utiliser la commande exacte systemctl restart {{ var.nom }} (ou sudo -n), avec le même nom technique.</p></div>').join('');
  modal(d.id?'Modifier le formulaire':'Nouveau formulaire','<div id="portalEditor" class="form-grid">'+input('name','Nom du formulaire',d.name)+selectField('Workflow associé','job_id',state.jobs.map(j=>[j.id,j.name]),d.job_id)+area('description','Description',d.description)+check('enabled','Publier le formulaire')+check('show_logs','Autoriser les demandeurs à lire leurs logs complets')+check('require_reason','Exiger un motif')+portalPrincipalField('users','Utilisateurs autorisés',d.users)+portalPrincipalField('groups','Groupes autorisés',d.groups)+'<div class="field full"><p class="hint">Les droits du portail sont indépendants des droits de modification du workflow. Toute modification des étapes nécessite une nouvelle validation du formulaire. Vérifiez les cibles Ansible et le contenu du workflow avant publication.</p>'+fieldRows+'<button class="btn" data-action="portal-add-field">＋ Ajouter un champ</button></div></div>','<button class="btn" data-action="modal-close">Annuler</button><button class="btn primary" data-action="portal-save">Enregistrer et valider</button>',true);
 }
 function openPortalForm(id){
@@ -238,6 +238,23 @@ function openPortalForm(id){
  modal(e(f.name),'<div id="portalLaunch"><p>'+e(f.description)+'</p>'+f.fields.map(field=>selectField(e(field.label),'portal_'+field.key,[['','— Sélectionner —'],...field.choices.map(v=>[v,field.binding==='ansible_mode'?labels[v]||v:v])],field.default)).join('')+'<label class="field"><span>Motif '+(f.require_reason?'(obligatoire)':'(facultatif)')+'</span><textarea name="portal_reason" maxlength="500" rows="3"></textarea></label><p class="hint">Le workflow sera exécuté avec les valeurs choisies. Les modifications réelles ne sont pas annulables.</p></div>','<button class="btn" data-action="modal-close">Annuler</button><button class="btn primary" data-action="portal-submit">Lancer</button>',true);
 }
 async function portalAction(a,b,id){
+ if(a==='portal-import-hosts'){
+  const row=b.closest('[data-portal-field]'),root=$('#portalEditor');
+  if(!row||!root)return;
+  const jobId=Number(root.querySelector('[name="job_id"]').value),sid=row.querySelector('[name="step_id"]').value;
+  const binding=row.querySelector('[name="binding"]'),choices=row.querySelector('[name="choices"]');
+  if(binding.value!=='ansible_limit'||!sid)return toast('Choisir une étape Ansible et la liaison limite des hôtes',false);
+  const old=choices.value;
+  b.disabled=true;const label=b.textContent;b.textContent='Lecture de l’inventaire…';
+  try{
+   const result=await api('/admin/portal/ansible-hosts','POST',{job_id:jobId,step_id:sid});
+   if(!row.isConnected||Number(root.querySelector('[name="job_id"]').value)!==jobId||row.querySelector('[name="step_id"]').value!==sid||binding.value!=='ansible_limit'||choices.value!==old)return;
+   if(!confirm(result.items.length+' hôte(s) trouvé(s). Remplacer la liste des valeurs autorisées ? Vous pourrez retirer des hôtes avant publication.'))return;
+   choices.value=result.items.join('\n');
+   toast(result.items.length+' hôte(s) importé(s) — vérifiez avant de publier');
+  }finally{b.disabled=false;b.textContent=label;}
+  return;
+ }
  if(a==='portal-principal-open'){openPortalPrincipals(b.dataset.kind);return;}
  if(a==='portal-principal-toggle'){
   const p=state.portalPrincipalPicker;if(!p||!$('#portalPrincipalLayer'))return;
