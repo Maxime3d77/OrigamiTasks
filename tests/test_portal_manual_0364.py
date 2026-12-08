@@ -48,3 +48,19 @@ def test_preflight_before_actual_execution(monkeypatch):
     monkeypatch.setattr(executor,'_ssh',bad)
     with pytest.raises(executor.StepError): executor.execute(steps[0],{})
     assert len(calls)==1
+
+
+def test_failed_preflight_preserves_diagnostics(monkeypatch):
+    j=job()
+    form=selfservice.normalize(definition(),j)
+    steps,_,_=selfservice.snapshot(form,j,{'inputs':{'target':'server-01'}})
+    monkeypatch.setattr(executor,'_ssh',lambda *a:(4,'WARNING: Could not match supplied host pattern'))
+    with pytest.raises(executor.StepError) as err:
+        executor.execute(steps[0],{})
+    assert err.value.code==4
+    assert 'Could not match supplied host pattern' in err.value.output
+    assert '--list-hosts' in err.value.output
+    monkeypatch.setattr(executor,'_ssh',lambda *a:(0,preview('server-02')))
+    with pytest.raises(executor.StepError) as err:
+        executor.execute(steps[0],{})
+    assert 'server-02' in err.value.output

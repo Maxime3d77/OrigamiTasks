@@ -202,5 +202,15 @@ async function runScenario(response,hash=''){
   assert(fieldMarkup.includes('data-action="portal-principal-open"'));
   assert(fieldMarkup.includes('team')&&fieldMarkup.includes('ops'));
   assert(!principalCtx.portalPrincipalChips(['<script>']).includes('<script>'));
+
+  const portalStart=source.indexOf('function portalSearchText(value)');
+  const portalEnd=source.indexOf('function drawPortalResults()',portalStart);
+  const portalCtx={};vm.createContext(portalCtx);vm.runInContext(source.slice(portalStart,portalEnd),portalCtx);
+  const formItems=[{id:1,name:'Déploiement SSL',description:'Certificates',enabled:true,job_id:12},{id:2,name:'Restart service',enabled:false,job_id:13},{id:3,name:'Backup',enabled:true,stale:true,job_id:14}];
+  assert.deepEqual(Array.from(portalCtx.filterPortalForms(formItems,'deploiement ssl'),x=>x.id),[1]);
+  assert.deepEqual(Array.from(portalCtx.filterPortalForms(formItems,'certificates'),x=>x.id),[1]);
+  assert.deepEqual(Array.from(portalCtx.filterPortalForms(formItems,'',true,'À revalider'),x=>x.id),[3]);
+  assert.deepEqual(Array.from(portalCtx.filterPortalForms(formItems,'example job',true,'',[{id:13,name:'Example job'}]),x=>x.id),[2]);
+  assert.equal(portalCtx.filterPortalForms(formItems,'nothing').length,0);
   console.log('login smoke: secure POST, no GET leakage, success and error paths OK');
 })().catch(ex=>{console.error(ex);process.exitCode=1});

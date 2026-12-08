@@ -4,6 +4,7 @@ import mimetypes
 import shutil
 import ftplib
 import io
+import json
 import os
 import re
 import shlex
@@ -372,8 +373,13 @@ def execute(step, ctx):
                 probe=integrations.ansible_command(dict(opts,check=False,syntax_check=False,list_hosts=True,_plain_list=True))
                 code,preview=_ssh(probe,dict(opts,_ansible_console=True,_cancel_check=ctx.get('cancel_check')),cred,min(timeout,60))
                 if code!=0:
-                    raise StepError('Vérification de la cible impossible (code '+str(code)+') : déploiement bloqué')
-                integrations.validate_single_playbook_host(preview,target)
+                    message='Vérification de la cible impossible (code '+str(code)+') : déploiement bloqué'
+                    raise StepError(message,output=scrub(message+'\n\n===== ANSIBLE --list-hosts =====\n'+preview,cred,12000),code=code)
+                try:
+                    integrations.validate_single_playbook_host(preview,target)
+                except integrations.IntegrationError as exc:
+                    message='Ansible : '+str(exc)+' ; déploiement bloqué'
+                    raise StepError(message,output=scrub(message+'\n\n===== ANSIBLE --list-hosts =====\n'+preview,cred,12000)) from None
             except integrations.IntegrationError as exc:
                 raise StepError('Ansible : '+str(exc)+' ; déploiement bloqué') from None
         try:

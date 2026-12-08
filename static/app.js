@@ -140,17 +140,36 @@ function runs(){
 
 function portalPage(){return title('Portail d’exploitation','Lancez les opérations qui vous sont autorisées.')+'<div id="portalContent" class="panel"><p class="hint">Chargement…</p></div>'}
 function portalAdminPage(){return title('Formulaires','Publier des opérations encadrées à partir des workflows existants.','<button class="btn primary" data-action="portal-create">＋ Nouveau formulaire</button>')+'<div id="portalContent" class="panel"><p class="hint">Chargement…</p></div>'}
+function portalSearchText(value){return String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()}
+function portalFormStatus(f){return f.stale?'À revalider':f.enabled?'Publié':'Désactivé'}
+function filterPortalForms(items,query,admin=false,status='',jobs=[]){
+ const words=portalSearchText(query).split(/\s+/).filter(Boolean);
+ return items.filter(f=>{
+  const hay=portalSearchText([f.name,f.description,admin?jobs.find(j=>j.id===f.job_id)?.name:'',admin?portalFormStatus(f):''].join(' '));
+  return (!admin||!status||portalFormStatus(f)===status)&&words.every(w=>hay.includes(w));
+ }).sort((a,b)=>a.name.localeCompare(b.name,'fr',{sensitivity:'base'})||a.id-b.id);
+}
+function drawPortalResults(){
+ const admin=state.page==='portal-admin',target=$('#portalFormResults'),count=$('#portalFormCount');
+ if(!target||!count)return;
+ const items=state.portalForms||[],filtered=filterPortalForms(items,$('#portalFormSearch')?.value,admin,$('#portalFormStatus')?.value,state.jobs);
+ count.textContent=filtered.length+' / '+items.length+' formulaire(s)';
+ if(admin){
+  target.innerHTML=filtered.map(f=>'<div class="portal-form-row"><div><b>'+e(f.name)+'</b><p class="hint">'+e(state.jobs.find(j=>j.id===f.job_id)?.name||'Workflow')+' · '+e(portalFormStatus(f))+'</p></div><button class="btn tiny" data-action="portal-edit" data-id="'+f.id+'">Modifier</button><button class="btn tiny danger" data-action="portal-delete" data-id="'+f.id+'">Retirer</button></div>').join('')||'<p class="hint">'+(items.length?'Aucun formulaire correspondant.':'Aucun formulaire. Créez votre première opération.')+'</p>';
+ }else{
+  target.innerHTML=filtered.map(f=>'<article class="job-card portal-card"><h3>'+e(f.name)+'</h3><p class="muted">'+e(f.description)+'</p><button class="btn primary" data-action="portal-open" data-id="'+f.id+'">Ouvrir le formulaire</button></article>').join('')||'<p class="hint">'+(items.length?'Aucun formulaire correspondant.':'Aucune opération autorisée.')+'</p>';
+ }
+}
 async function hydratePortal(page){
  try{
   const result=await api(page==='portal'?'/portal/forms':'/admin/portal/forms');
   const history=page==='portal'?(await api('/portal/requests')).items:[];
   if(state.page!==page||!$('#portalContent'))return;
   state.portalForms=result.items;
-  if(page==='portal-admin'){
-   $('#portalContent').innerHTML=result.items.map(f=>'<div class="portal-form-row"><div><b>'+e(f.name)+'</b><p class="hint">'+e(state.jobs.find(j=>j.id===f.job_id)?.name||'Workflow')+' · '+(f.stale?'À revalider':f.enabled?'Publié':'Désactivé')+'</p></div><button class="btn tiny" data-action="portal-edit" data-id="'+f.id+'">Modifier</button><button class="btn tiny danger" data-action="portal-delete" data-id="'+f.id+'">Retirer</button></div>').join('')||'<p class="hint">Aucun formulaire. Créez votre première opération.</p>';
-  }else{
-   $('#portalContent').innerHTML='<div class="portal-grid">'+(result.items.map(f=>'<article class="job-card portal-card"><h3>'+e(f.name)+'</h3><p class="muted">'+e(f.description)+'</p><button class="btn primary" data-action="portal-open" data-id="'+f.id+'">Ouvrir le formulaire</button></article>').join('')||'<p class="hint">Aucune opération autorisée.</p>')+'</div><div class="panel-title"><h2>Mes demandes</h2><button class="btn tiny" data-action="refresh">Actualiser</button></div>'+history.map(r=>'<div class="portal-form-row"><div><b>#'+r.run_id+' · '+e(r.name)+'</b><p class="hint">'+dt(r.queued_at)+' · '+e(Object.values(r.inputs).join(' / '))+'</p></div>'+labelStatus(r.status)+(r.show_logs?'<button class="btn tiny" data-action="run-detail" data-id="'+r.run_id+'">Logs</button>':'')+(['queued','running'].includes(r.status)?'<button class="btn tiny danger" data-action="portal-stop" data-id="'+r.run_id+'">Arrêter</button>':'')+'</div>').join('');
-  }
+  const admin=page==='portal-admin';
+  const query=state.portalQueries?.[page]||'',status=state.portalStatus||'';
+  $('#portalContent').innerHTML='<div class="tool-row portal-search"><input type="search" id="portalFormSearch" aria-label="Rechercher un formulaire" placeholder="Rechercher un formulaire…" value="'+e(query)+'">'+(admin?'<select id="portalFormStatus" aria-label="Filtrer par statut">'+option([['','Tous les statuts'],['Publié','Publié'],['Désactivé','Désactivé'],['À revalider','À revalider']],status)+'</select>':'')+'<span class="hint" id="portalFormCount" aria-live="polite"></span></div><div id="portalFormResults"'+(admin?'':' class="portal-grid"')+'></div>'+(!admin?'<div class="panel-title"><h2>Mes demandes</h2><button class="btn tiny" data-action="refresh">Actualiser</button></div>'+history.map(r=>'<div class="portal-form-row"><div><b>#'+r.run_id+' · '+e(r.name)+'</b><p class="hint">'+dt(r.queued_at)+' · '+e(Object.values(r.inputs).join(' / '))+'</p></div>'+labelStatus(r.status)+(r.show_logs?'<button class="btn tiny" data-action="run-detail" data-id="'+r.run_id+'">Logs</button>':'')+(['queued','running'].includes(r.status)?'<button class="btn tiny danger" data-action="portal-stop" data-id="'+r.run_id+'">Arrêter</button>':'')+'</div>').join(''):'');
+  drawPortalResults();
  }catch(ex){if(state.page===page&&$('#portalContent'))$('#portalContent').textContent=ex.message}
 }
 const portalBindings=[['ansible_limit','Ansible : limite des hôtes'],['ansible_mode','Ansible : mode d’exécution'],['ssh_host','SSH : serveur (mode manuel)'],['ssh_service','SSH : redémarrage de service']];
@@ -2340,6 +2359,7 @@ async function bootstrap(){document.addEventListener('submit',handleSubmit);
   graphZoomTo((state.graphZoom||1)*(ev.deltaY>0?0.9:1.1),ev.clientX,ev.clientY);
  },{passive:false});
 try{initTheme();decorateSidebar()}catch(ex){console.error('OrigamiTasks initialisation:',ex)}try{const r=await api('/me');state.user=r.user;$('#auth').hidden=true;$('#application').hidden=false;$('#adminNav').hidden=!roleAdmin();if(!roleAdmin())$$('.side-admin').forEach(x=>x.hidden=true);$('#userAvatar').textContent=initials();await load();await openStartupLocation()}catch{$('#auth').hidden=false;$('#application').hidden=true}window.addEventListener('hashchange',()=>{if(state.user&&parseDeepLink(window.location.hash))openStartupLocation().catch(ex=>toast(ex.message,false))});document.addEventListener('click',handleClick);document.addEventListener('input',ev=>{
+ if(ev.target.id==='portalFormSearch'){state.portalQueries=state.portalQueries||{};state.portalQueries[state.page]=ev.target.value;drawPortalResults();return;}
  if(ev.target.id==='portalPrincipalSearch'){
   const p=state.portalPrincipalPicker;if(!p)return;
   p.query=ev.target.value;clearTimeout(p.timer);
@@ -2362,6 +2382,7 @@ try{initTheme();decorateSidebar()}catch(ex){console.error('OrigamiTasks initiali
  if(ev.target.id==='proxmoxResourceSearch'&&state.proxmoxDiscovery){state.proxmoxDiscovery.query=ev.target.value;state.proxmoxDiscovery.page=0;renderProxmoxDiscoveryResults();}
  if(ev.target.id==='proxmoxDcSearch'){const q=ev.target.value.toLowerCase().trim();$$('[data-dc-search]').forEach(card=>card.hidden=!card.dataset.dcSearch.includes(q));}
  if(ev.target.id==='catalogSearch'){const q=ev.target.value.toLowerCase().trim();$$('.catalog-search-item').forEach(card=>card.hidden=!card.dataset.search.includes(q));}});document.addEventListener('change',async ev=>{
+ if(ev.target.id==='portalFormStatus'){state.portalStatus=ev.target.value;drawPortalResults();return;}
  if(ev.target.matches('#portalEditor [name="source"],#portalEditor [name="binding"]')){
   const row=ev.target.closest('[data-portal-field]'),idx=$$('[data-portal-field]',$('#portalEditor')).indexOf(row);
   portalCapture();
