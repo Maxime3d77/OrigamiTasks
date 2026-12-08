@@ -2,7 +2,7 @@
 
 !!! warning "Not production-certified"
     This feature is implemented as an experimental transport and controller, but
-    has **not been tested against the actual AU/SD Proxmox clusters**.
+    has **not been tested against the actual SITE_B/SITE_A Proxmox clusters**.
     Keep this PR as a draft until a sacrificial VM completes two real replications
     and a disconnected, isolated restore. **Failover and failback remain disabled.**
 

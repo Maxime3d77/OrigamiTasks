@@ -29,7 +29,7 @@ The maintained, **multipage** guides are in `docs/site/` and use MkDocs Material
 | [Troubleshooting](docs/site/troubleshooting.md) | [Dépannage](docs/site/troubleshooting.fr.md) |
 | [Feature coverage](docs/site/roadmap.md) | [Couverture des fonctions](docs/site/roadmap.fr.md) |
 | [Changelog](docs/site/changelog.md) | [Historique des versions](docs/site/changelog.fr.md) |
-| [Inter-site DR safety design](docs/ARCHITECTURE-PRA-INTERSITES.md) | [Conception PRA SD → AU](docs/ARCHITECTURE-PRA-INTERSITES.fr.md) |
+| [Inter-site DR safety design](docs/ARCHITECTURE-PRA-INTERSITES.md) | [Conception PRA SITE_A → SITE_B](docs/ARCHITECTURE-PRA-INTERSITES.fr.md) |
 
 ### Preview or build the documentation
 

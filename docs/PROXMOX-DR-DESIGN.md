@@ -12,8 +12,8 @@ Dans les workflows, exposer des blocs : `Proxmox > Inventaire`, `Snapshot`, `Bac
 
 ```yaml
 name: reprise-vm-app
-source: {datacenter: AU, vmid: 106, storage: Pure_AU}
-target: {datacenter: SD, vmid: 2106, storage: Pure_SD, network_profile: sd-dr-isolated}
+source: {datacenter: SITE_B, vmid: 106, storage: storage-site-b}
+target: {datacenter: SITE_A, vmid: 2106, storage: storage-site-a, network_profile: recovery-isolated}
 mode: incremental
 schedule: "0 */4 * * *" # toutes les 4 heures, adaptables 1 h, 15 min, etc.
 recovery: {auto_start: false, require_source_fencing: true, require_two_approvers: true}
@@ -57,7 +57,7 @@ Aucune action automatique sur les LUNs/VGs ne doit être générée à partir d'
 6. Garder la NIC isolée jusqu'à validation anti-doublon IP/MAC/AD ; vérifier DNS, VLAN, firewall et dépendances.
 7. Démarrer après **deux validations humaines distinctes** (non intégré dans v0.2) ; exécuter tests applicatifs, remontée Zabbix, revue des journaux.
 8. Marquer le site cible comme nouveau primaire ; interdire le redémarrage de l'ancien primaire.
-9. Pour retour AU/SD (failback), réconcilier les données modifiées, ne jamais réactiver aveuglément une ancienne copie.
+9. Pour retour SITE_B/SITE_A (failback), réconcilier les données modifiées, ne jamais réactiver aveuglément une ancienne copie.
 
 Ne pas confondre l'état 'offline' d'un endpoint de supervision avec la preuve de perte de l'ancienne source (réseau partitionné). Il faut un mécanisme indépendant empêchant deux primaires.
 

@@ -2,7 +2,7 @@
 
 !!! warning "Non validé pour la production"
     Le transport et l'orchestration sont codés, mais n'ont **pas été testés
-    sur les clusters Proxmox AU/SD réels**. Laisser la PR en brouillon tant
+    sur les clusters Proxmox SITE_B/SITE_A réels**. Laisser la PR en brouillon tant
     qu'une VM de recette n'a pas réussi deux copies et une restauration isolée.
     **Bascule et retour PRA restent désactivés.**
 
