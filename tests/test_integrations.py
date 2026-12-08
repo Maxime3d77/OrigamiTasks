@@ -17,7 +17,6 @@ def test_hosts_must_be_allowlisted_and_https(monkeypatch):
 
 
 def test_matrix_uses_v3_api_and_vault_token(monkeypatch):
-    monkeypatch.setattr(config,'MATRIX_ALLOWED_HOSTS','matrix.example.org')
     requests=[]
     class Fake:
         def __init__(self,**kw):
