@@ -46,18 +46,18 @@ def test_vault_ssh_identity_can_be_tested_against_manual_fqdn(monkeypatch):
         monkeypatch.setattr(connection_tests,'run',simulate)
         path=f'/api/credentials/{cid}/test'
         assert client.post(path,headers=headers,json={'options':{}}).status_code==422
-        assert client.post(path,json={'options':{'manual_host':'ci-test.infra.example.org',
+        assert client.post(path,json={'options':{'manual_host':'ci-test.example.org',
                                                  'manual_port':2222}}).status_code==403
         valid=client.post(path,headers=headers,json={
-            'options':{'manual_host':'CI-Test.infra.example.org',
+            'options':{'manual_host':'CI-Test.example.org',
                        'manual_port':2222,'check_sftp':True}})
         assert valid.status_code==200,valid.text
-        assert called[0][0]['host']=='ci-test.infra.example.org'
+        assert called[0][0]['host']=='ci-test.example.org'
         assert called[0][0]['port']==2222
         assert called[0][0]['username']=='deploy'
         assert called[0][1]=={'check_sftp':True}
         default_port=client.post(path,headers=headers,json={
-            'options':{'manual_host':'ci-test.infra.example.org'}})
+            'options':{'manual_host':'ci-test.example.org'}})
         assert default_port.status_code==200,default_port.text
         assert called[1][0]['port']==22
         nohost=client.post(path,headers=headers,json={
@@ -67,10 +67,10 @@ def test_vault_ssh_identity_can_be_tested_against_manual_fqdn(monkeypatch):
             'options':{'manual_host':'https://localhost/','manual_port':22}})
         assert badhost.status_code==422
         badport=client.post(path,headers=headers,json={
-            'options':{'manual_host':'ci-test.infra.example.org','manual_port':70000}})
+            'options':{'manual_host':'ci-test.example.org','manual_port':70000}})
         assert badport.status_code==422
         conflict=client.post(path,headers=headers,json={
-            'options':{'server_id':1,'manual_host':'ci-test.infra.example.org','manual_port':22}})
+            'options':{'server_id':1,'manual_host':'ci-test.example.org','manual_port':22}})
         assert conflict.status_code==422
         assert len(called)==2
 
@@ -80,7 +80,7 @@ def test_vault_ssh_identity_can_be_tested_against_manual_fqdn(monkeypatch):
         assert 'host' not in credential['public']
         assert 'port' not in credential['public']
         inventory=client.get('/api/ssh/inventory').json()['servers']
-        assert not any(x['fqdn']=='ci-test.infra.example.org' for x in inventory)
+        assert not any(x['fqdn']=='ci-test.example.org' for x in inventory)
         assert client.delete(f'/api/credentials/{cid}',headers=headers).status_code==200
     finally:
         client.__exit__(None,None,None)

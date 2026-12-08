@@ -88,7 +88,7 @@ A manual FQDN connection test does not register the server in inventory. In `acc
 
 ### Test SSH credentials against a temporary manual host
 
-In **Vault → SSH identity → Test**, select **Manual FQDN**, enter a server hostname (such as `serveur.fr`) and SSH port (22 by default). The vault private key or password is tested against the specified host, without creating an inventory entry or modifying the identity. **Inventory SSH** and **Legacy host** are still available. SSH host-key pinning through `SSH_KNOWN_HOSTS` remains mandatory.
+In **Vault → SSH identity → Test**, select **Manual FQDN**, enter a server hostname (such as `server.example.org`) and SSH port (22 by default). The vault private key or password is tested against the specified host, without creating an inventory entry or modifying the identity. **Inventory SSH** and **Legacy host** are still available. SSH host-key pinning through `SSH_KNOWN_HOSTS` remains mandatory.
 
 ### LDAP public CA certificates in CRT, DER, or PEM
 
@@ -100,7 +100,7 @@ An **SSH** vault entry is a **reusable identity**, not a host configuration: pro
 
 Open **Administration → SSH servers & groups** to:
 
-- Create a server **group** by entering FQDNs one per line, e.g. `au-app01.infra.example.org` or `sd-app01.infra.example.org:2222` for a non-standard SSH port.
+- Create a server **group** by entering FQDNs one per line, e.g. `app-node-a.example.org` or `app-node-b.example.org:2222` for a non-standard SSH port.
 - Register individual hosts with their FQDN, port and label; assign a host to **multiple groups**.
 - Search/filter the inventory by group and FQDN. Deleting a group **never deletes its servers**.
 - Open **Vault → SSH identity → Test**, choose a **specific inventoried host**, and verify credentials or the private key against that target. Optional SFTP and `whoami` checks are still available.

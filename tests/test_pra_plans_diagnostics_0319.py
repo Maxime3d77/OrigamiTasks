@@ -122,6 +122,6 @@ def test_pra_groups_visual_and_generic_defaults():
     assert 'dr_sim_plan' in js
     assert "state.drPlans=(await api('/dr/plans')).items" in js
     assert "groupes PRA différents" in js
-    assert 'sd-cardano' not in js
-    assert 'origamitasks.infra.aday.fr' not in js
+    assert 'node-a' not in js
+    assert 'controller.example.org' not in js
     assert 'const url=settings.controller_url||' in js
