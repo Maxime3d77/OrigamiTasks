@@ -344,7 +344,11 @@ def ldap(values, options=None):
 def matrix(values, options=None, credential_id=None):
     """Authenticated whoami; optional room membership check and explicit send."""
     options = options or {}
-    base = _allowed_origin(values.get("homeserver"), config.MATRIX_ALLOWED_HOSTS)
+    try:
+        # Called only by the admin-only vault test route with decrypted profile.
+        base = integrations.matrix_origin(values.get("homeserver"))
+    except integrations.IntegrationError as exc:
+        raise ConnectionTestError("Homeserver Matrix du coffre invalide : "+str(exc)) from None
     token = values.get("token")
     if not token:
         raise ConnectionTestError("Matrix : token d'accès manquant")
