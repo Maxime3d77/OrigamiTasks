@@ -1426,10 +1426,10 @@ function matrixMessageField(value,format){
  return '<div class="field full matrix-composer"><span>Message (variables possibles)</span>'
  +'<div class="matrix-toolbar" data-matrix-rich '+(rich?'':'hidden')+' role="group" aria-label="Mise en forme Matrix">'
  +tools.map(([key,label,help])=>'<button type="button" class="btn tiny" data-action="matrix-format" data-value="'+key+'" title="'+e(help)+'" aria-label="'+e(help)+'">'+label+'</button>').join('')
- +'<button type="button" class="btn tiny" data-action="matrix-template">Modèle de notification</button><button type="button" class="btn tiny" data-action="matrix-links">🔗 Liens workflow / exécution</button></div>'
+ +'<button type="button" class="btn tiny" data-action="matrix-template" data-value="success">✅ Modèle réussite</button><button type="button" class="btn tiny" data-action="matrix-template" data-value="failed">❌ Modèle échec</button><button type="button" class="btn tiny" data-action="matrix-links">🔗 Liens workflow / exécution</button></div>'
  +'<div class="matrix-toolbar matrix-emojis" role="group" aria-label="Insérer un emoji">'+emojis.map(v=>'<button type="button" class="btn tiny" data-action="matrix-emoji" data-value="'+e(v)+'" aria-label="Insérer '+e(v)+'">'+e(v)+'</button>').join('')+'</div>'
  +'<textarea name="cfg_message" rows="8" maxlength="15000" placeholder="Saisir le message Matrix...">'+e(value)+'</textarea>'
- +'<p class="hint">Variables : <code>{{ run.id }}</code>, <code>{{ run.url }}</code>, <code>{{ job.id }}</code>, <code>{{ job.url }}</code>, <code>{{ var.nom }}</code>, <code>{{ steps.ID.output }}</code>, <code>{{ steps.ID.status }}</code>. Les sauts de ligne et les emojis sont conservés.</p>'
+ +'<p class="hint">Variables : <code>{{ run.id }}</code>, <code>{{ run.url }}</code>, <code>{{ run.status }}</code>, <code>{{ last.status }}</code>, <code>{{ job.id }}</code>, <code>{{ job.url }}</code>, <code>{{ var.nom }}</code>, <code>{{ steps.ID.output }}</code>, <code>{{ steps.ID.status }}</code>. run.status : dernier résultat métier hors Matrix (avant la fin réelle du workflow) ; last.status : dernière étape terminée. Les sauts de ligne et les emojis sont conservés.</p>'
  +'<div class="matrix-preview-tools" data-matrix-rich '+(rich?'':'hidden')+'><button type="button" class="btn tiny" data-action="matrix-preview">👁 Aperçu du message</button><span class="hint">Aperçu sans envoi ; liens d’exemple, autres variables non résolues.</span></div>'
  +'<div class="matrix-preview" aria-live="polite" hidden></div></div>';
 }
@@ -1447,7 +1447,7 @@ function matrixInsert(action,value){
  else if(action==='matrix-template'){
   if(box.value.trim()&&!confirm('Remplacer le message par le modèle de notification ?'))return;
   start=0;end=box.value.length;
-  insert="✅ **Exécution terminée**\n**Exécution :** [#{{ run.id }}]({{ run.url }})\n**Statut :** SUCCESS\n\n🔗 [Logs de l'exécution]({{ run.url }})\n📁 [Lien du workflow]({{ job.url }})";
+  insert=value==='failed'?"❌ **Échec de l'exécution**\n**Exécution :** [#{{ run.id }}]({{ run.url }})\n**Statut :** {{ run.status }}\n\n🔗 [Logs de l'exécution]({{ run.url }})\n📁 [Lien du workflow]({{ job.url }})":"✅ **Exécution terminée**\n**Exécution :** [#{{ run.id }}]({{ run.url }})\n**Statut :** {{ run.status }}\n\n🔗 [Logs de l'exécution]({{ run.url }})\n📁 [Lien du workflow]({{ job.url }})";
  }else if(action==='matrix-links'){
   start=0;end=box.value.length;
   insert=box.value.replace(/^(\*\*Exécution :\*\* *)#\{\{\s*run\.id\s*\}\}[ \t]*$/m,'$1[#{{ run.id }}]({{ run.url }})').replace(/^🔗 \[Lien vers la console\]\(https:\/\/tasks\.example\.org\)[ \t]*$/m,'').trimEnd();

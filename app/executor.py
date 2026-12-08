@@ -60,6 +60,11 @@ def interpolate(text, ctx):
         key = match.group(1).strip()
         if key == 'run.id':
             return str(ctx['run_id'])
+        if key == 'run.status':
+            # Notifications happen inside the graph, before finalisation.
+            return str(ctx.get('work_status') or 'running').upper()
+        if key == 'last.status':
+            return str(ctx.get('last', {}).get('status') or 'running').upper()
         if key in ('job.id', 'workflow.id'):
             return str(ctx.get('job_id') or '')
         if key in ('run.url', 'job.url', 'workflow.url'):

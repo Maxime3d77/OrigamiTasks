@@ -39,7 +39,7 @@ def run_graph(steps, run_id, step_exec=executor.execute, variables=None, job_id=
     lookup = {s['id']: s for s in steps}
     order = [s['id'] for s in steps]
     failure_targets = {s.get('on_failure') for s in steps}
-    ctx = {'run_id': run_id, 'job_id': job_id, 'steps': {}, 'last': {}, 'variables': dict(variables or {})}
+    ctx = {'run_id': run_id, 'job_id': job_id, 'work_status': 'running', 'steps': {}, 'last': {}, 'variables': dict(variables or {})}
     current = order[0]
     for _ in range(200):
         if current in ('END', None):
@@ -79,6 +79,9 @@ def run_graph(steps, run_id, step_exec=executor.execute, variables=None, job_id=
                 ctx['variables'][name] = executor.expand(step.get('config',{}).get('value',''),ctx)
         ctx['steps'][current] = result
         ctx['last'] = result
+        # A notification must not replace the status of the business operation.
+        if step.get('type') != 'matrix':
+            ctx['work_status'] = result['status']
         current = (step.get('on_success') or default_next) if result['status']=='success' else (step.get('on_failure') or 'FAIL')
     return 'failed', 'Nombre maximal de transitions (200) atteint'
 

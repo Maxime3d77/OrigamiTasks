@@ -16,11 +16,13 @@ Choose **Rich text (Markdown)** in a Matrix step. The toolbar inserts bold, ital
 ```markdown
 ✅ **Run completed**
 **Run:** [#{{ run.id }}]({{ run.url }})
-**Status:** SUCCESS
+**Status:** {{ run.status }}
 
 🔗 [Execution logs]({{ run.url }})
 📁 [Workflow]({{ job.url }})
 ```
+
+The success and failure template buttons insert Markdown messages with both links and `{{ run.status }}`. This is the latest non-Matrix step result (`SUCCESS`, `FAILED`, or `RUNNING` before any business step), not the yet-unknown final workflow status. `{{ last.status }}` is the latest completed step result, including Matrix. Attach notifications directly to the relevant success/failure edges; end failure notifications at `FAIL` when the workflow must retain failure status.
 
 Direct links use `{{ run.url }}` and `{{ job.url }}` (alias `{{ workflow.url }}`). They use the console HTTPS origin configured in the Matrix step, or the agent connection settings. Execution links open the corresponding logs; workflow links open the editor if permitted or a read-only summary otherwise. Authentication and existing permissions remain required. Add links to existing messages using the toolbar button.
 

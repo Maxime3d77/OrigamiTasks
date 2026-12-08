@@ -18,11 +18,13 @@ Exemple :
 ```markdown
 ✅ **Exécution terminée**
 **Exécution :** [#{{ run.id }}]({{ run.url }})
-**Statut :** SUCCESS
+**Statut :** {{ run.status }}
 
 🔗 [Logs de l’exécution]({{ run.url }})
 📁 [Workflow]({{ job.url }})
 ```
+
+Les boutons **Modèle réussite** et **Modèle échec** insèrent des messages Markdown avec les deux liens et `{{ run.status }}`. Cette variable indique le dernier résultat d’une étape hors Matrix (`SUCCESS`, `FAILED`, ou `RUNNING` avant toute étape métier), pas le statut final encore inconnu. `{{ last.status }}` indique le résultat de la dernière étape terminée, Matrix comprise. Placer les notifications directement sur les branches réussite/échec de l’opération à notifier ; une notification d’échec doit se terminer par `FAIL` si le workflow doit rester en échec.
 
 Les liens directs utilisent `{{ run.url }}` et `{{ job.url }}` (alias `{{ workflow.url }}`). Ils utilisent l’URL HTTPS de la console renseignée dans la tâche Matrix, ou celle des paramètres de connexion des agents. Le lien d’exécution ouvre le journal correspondant ; le lien workflow ouvre l’éditeur si autorisé, sinon une fiche en lecture seule. La connexion et les droits habituels restent requis. Les anciens messages peuvent être complétés avec le bouton **Liens workflow / exécution**.
 
