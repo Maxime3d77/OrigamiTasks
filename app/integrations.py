@@ -9,7 +9,7 @@ import re
 import shlex
 from urllib.parse import quote, urlsplit
 import httpx
-from . import config, db, proxmox_cas
+from . import config, db, proxmox_cas, matrix_format
 
 
 class IntegrationError(Exception):
@@ -93,8 +93,10 @@ def matrix_message(opts, cred, run_id, step_id, timeout):
     token = cred.get('token') or ''
     if not (room_id.startswith('!') or room_id.startswith('#')) or len(room_id) > 255:
         raise IntegrationError('Room ID Matrix invalide')
-    if not body or len(body)>15000:
-        raise IntegrationError('Message Matrix vide ou trop long')
+    try:
+        content = matrix_format.message_content(body, opts.get('message_format', 'plain'))
+    except matrix_format.MessageFormatError as exc:
+        raise IntegrationError(str(exc)) from None
     if not token:
         raise IntegrationError('Un token Matrix du coffre est nécessaire')
     # Deterministic transaction id enables idempotent delivery on retries.
@@ -120,7 +122,7 @@ def matrix_message(opts, cred, run_id, step_id, timeout):
             if not room_id.startswith('!') or len(room_id)>255:
                 raise IntegrationError('Identifiant du salon absent ou invalide')
         path='/_matrix/client/v3/rooms/'+quote(room_id,safe='')+'/send/m.room.message/'+txn
-        response=client.put(base+path,headers=headers,json={'msgtype':'m.text','body':body})
+        response=client.put(base+path,headers=headers,json=content)
         check(response, 'Envoi du message')
     result=response.json()
     return 'Matrix : événement envoyé '+str(result.get('event_id',''))[:200]

@@ -261,7 +261,16 @@ def agent_report(payload:dict[str,Any],request:Request):
     return agents.report(agents.authenticate(request),payload)
 
 
-from . import data_tasks
+from . import data_tasks, matrix_format
+
+
+@app.post('/api/matrix/preview')
+def matrix_preview(payload:dict[str,Any], request:Request):
+    security.require(request, role='operator', mutate=True)
+    try:
+        return matrix_format.message_content(payload.get('message',''), payload.get('message_format','markdown'))
+    except matrix_format.MessageFormatError as exc:
+        raise HTTPException(422, str(exc)) from None
 
 VALID_TYPES = {'shell','powershell','ssh','sftp','ftp','email','http','delay','set_variable','matrix','ansible','proxmox','file','agent','directory','data'}
 
@@ -285,6 +294,8 @@ def validate_job(payload):
             raise HTTPException(422,'Type d’étape inconnu')
         if not isinstance(step.get('config'),dict) or len(json.dumps(step['config']))>50_000:
             raise HTTPException(422,'Configuration d’étape invalide')
+        if step.get('type') == 'matrix' and step['config'].get('message_format') not in (None, '', 'plain', 'markdown'):
+            raise HTTPException(422,'Format de message Matrix inconnu')
         if step.get('type') == 'data':
             try:
                 data_tasks.validate_config(step['config'])
