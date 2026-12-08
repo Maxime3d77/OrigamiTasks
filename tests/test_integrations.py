@@ -27,6 +27,7 @@ def test_matrix_uses_v3_api_and_vault_token(monkeypatch):
         def put(self,url,headers,json):
             requests.append((url,headers,json))
             response=Mock()
+            response.status_code=200
             response.json.return_value={'event_id':'$ok:matrix.example.org'}
             return response
     monkeypatch.setattr(integrations.httpx,'Client',Fake)
