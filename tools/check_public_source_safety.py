@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SKIP_EXT = {".png", ".jpg", ".jpeg", ".gif", ".ico", ".webp", ".svg",
+SKIP_EXT = {".png", ".jpg", ".jpeg", ".gif", ".ico", ".webp",
             ".woff", ".woff2", ".ttf", ".pdf", ".zip", ".gz", ".pyc"}
 PUBLIC_FRENCH_DOMAINS = ("gouv.fr", "service-public.fr", "legifrance.gouv.fr")
 RULES = {
@@ -71,7 +71,12 @@ def unsafe_matches(text: str) -> list[tuple[int, str]]:
             term = term.strip()
             if not term or term.startswith("#"):
                 continue
-            pattern = re.compile(r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])", re.IGNORECASE)
+            case_sensitive = term.startswith("case:")
+            if case_sensitive:
+                term = term[5:].strip()
+            if not term:
+                continue
+            pattern = re.compile(r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])", 0 if case_sensitive else re.IGNORECASE)
             for match in pattern.finditer(text):
                 issues.append((text.count("\n", 0, match.start()) + 1, "private denylist match"))
     return sorted(set(issues))
@@ -87,6 +92,10 @@ def main() -> int:
     count = 0
     for name in paths:
         path = ROOT / name
+        path_issues = unsafe_matches(name + "\n")
+        for _, label in path_issues:
+            print(f"Tracked path flagged: {label}", file=sys.stderr)
+            failures += 1
         if not path.is_file() or path.suffix.lower() in SKIP_EXT:
             continue
         try:
@@ -94,12 +103,10 @@ def main() -> int:
         except UnicodeDecodeError:
             continue
         count += 1
-        for line, label in unsafe_matches(name + "\n"):
-            print(f"Tracked path flagged: {label}", file=sys.stderr)
-            failures += 1
         for line, label in unsafe_matches(content):
             # Do not log leaked tokens or the offending hostname itself.
-            print(f"{name}:{line}: {label}", file=sys.stderr)
+            safe_name = "[redacted path]" if path_issues else name
+            print(f"{safe_name}:{line}: {label}", file=sys.stderr)
             failures += 1
     if failures:
         print(f"FAILED: {failures} potential public-source disclosures; "
