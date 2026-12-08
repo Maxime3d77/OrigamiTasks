@@ -19,7 +19,7 @@ def test_shared_lvm_chain_is_a_capability_not_an_available_replication_adapter()
 
 
 def test_lvm_chain_is_not_inferred_from_storage_name_or_vendor():
-    for name in ("SD-Prod-Proxmox","PureStorage","pool42","lvmData"):
+    for name in ("site-a-storage","PureStorage","pool42","lvmData"):
         item=caps.describe_storage({
             "storage":name, "type":"lvm", "content":"images",
             "snapshot-as-volume-chain":0
