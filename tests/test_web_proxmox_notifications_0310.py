@@ -63,7 +63,7 @@ def test_ui_can_register_proxmox_dc_and_token_without_env(monkeypatch):
 
 def test_ldap_openssl_export_with_bag_headers_imports_ca():
     key=rsa.generate_private_key(public_exponent=65537,key_size=2048)
-    name=x509.Name([x509.NameAttribute(NameOID.COMMON_NAME,"EDD Test CA")])
+    name=x509.Name([x509.NameAttribute(NameOID.COMMON_NAME,"EXAMPLE Test CA")])
     now=datetime.now(timezone.utc)
     cert=(x509.CertificateBuilder().subject_name(name).issuer_name(name)
         .public_key(key.public_key()).serial_number(x509.random_serial_number())
@@ -72,11 +72,11 @@ def test_ldap_openssl_export_with_bag_headers_imports_ca():
         .add_extension(x509.BasicConstraints(ca=True,path_length=None),critical=True)
         .sign(key,hashes.SHA256()))
     pem=cert.public_bytes(serialization.Encoding.PEM).decode()
-    export="Bag Attributes\n    friendlyName: EDD root ca\nsubject=CN=EDD Test CA\nissuer=CN=EDD Test CA\n"+pem
+    export="Bag Attributes\n    friendlyName: EXAMPLE root ca\nsubject=CN=EXAMPLE Test CA\nissuer=CN=EXAMPLE Test CA\n"+pem
     result=ldap_settings.import_ca(pem_text=export)
     try:
         assert result["certificate_count"]==1
-        assert "EDD Test CA" in result["ca_subjects"][0]
+        assert "EXAMPLE Test CA" in result["ca_subjects"][0]
     finally:
         from pathlib import Path
         Path(result["path"]).unlink(missing_ok=True)
