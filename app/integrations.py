@@ -99,10 +99,29 @@ def matrix_message(opts, cred, run_id, step_id, timeout):
         raise IntegrationError('Un token Matrix du coffre est nécessaire')
     # Deterministic transaction id enables idempotent delivery on retries.
     txn = re.sub(r'[^a-zA-Z0-9_.-]','-',f'origami-{run_id}-{step_id}')[:100]
-    path='/_matrix/client/v3/rooms/'+quote(room_id,safe='')+'/send/m.room.message/'+txn
+    headers = {'Authorization': 'Bearer '+token}
+    def check(response, action):
+        if 200 <= response.status_code < 300:
+            return
+        try:
+            code = str(response.json().get('errcode', ''))
+        except (ValueError, AttributeError):
+            code = ''
+        # Do not log arbitrary remote text, URLs, credentials or message contents.
+        code = code if re.fullmatch(r'M_[A-Z_]{1,60}', code) else ''
+        hint = {401:'token invalide ou expiré',403:'accès au salon refusé',
+                404:'salon ou endpoint introuvable',429:'limite de débit atteinte'}.get(response.status_code,'vérifier le serveur Matrix')
+        raise IntegrationError(f'{action} : HTTP {response.status_code} {code} ({hint})'.replace('  ', ' '))
     with httpx.Client(timeout=timeout, follow_redirects=False, trust_env=False) as client:
-        response=client.put(base+path,headers={'Authorization':'Bearer '+token},json={'msgtype':'m.text','body':body})
-    response.raise_for_status()
+        if room_id.startswith('#'):
+            response = client.get(base+'/_matrix/client/v3/directory/room/'+quote(room_id,safe=''), headers=headers)
+            check(response, 'Résolution du salon')
+            room_id = str(response.json().get('room_id', ''))
+            if not room_id.startswith('!') or len(room_id)>255:
+                raise IntegrationError('Identifiant du salon absent ou invalide')
+        path='/_matrix/client/v3/rooms/'+quote(room_id,safe='')+'/send/m.room.message/'+txn
+        response=client.put(base+path,headers=headers,json={'msgtype':'m.text','body':body})
+        check(response, 'Envoi du message')
     result=response.json()
     return 'Matrix : événement envoyé '+str(result.get('event_id',''))[:200]
 

@@ -49,3 +49,17 @@ def test_job_permission_groups():
     assert security.can_job(user,job,'run')
     assert not security.can_job(user,job,'edit')
     assert security.can_job({'role':'admin','groups_json':[]},job,'edit')
+
+
+import pytest
+
+@pytest.mark.parametrize('code,expected,visited_expected',[(0,'success',['ssh','ok']),(1,'failed',['ssh','ko'])])
+def test_implicit_success_skips_failure_branch(monkeypatch,code,expected,visited_expected):
+    steps=[{'id':'ssh','on_failure':'ko'},{'id':'ko','on_success':'FAIL'},{'id':'ok','on_success':'END'}]
+    visited=[]
+    monkeypatch.setattr(engine,'record_step',lambda *args,**kwargs:None)
+    def runner(step,ctx):
+        visited.append(step['id'])
+        return {'status':'failed' if step['id']=='ssh' and code else 'success','exit_code':code if step['id']=='ssh' else 0,'output':''}
+    assert engine.run_graph(steps,123,runner)[0]==expected
+    assert visited==visited_expected

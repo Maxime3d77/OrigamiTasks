@@ -962,12 +962,38 @@ async def webhook_trigger(job_id:int,request:Request):
 
 
 @app.get('/api/runs')
-def list_runs(request:Request):
+def list_runs(request:Request, page:int=1, page_size:int=200, status:str='', trigger:str='', q:str='', sort:str='date_desc'):
     user=security.require(request)
+    if page < 1 or page_size not in (15,50,100,200):
+        raise HTTPException(422,'Pagination invalide')
+    orders={'date_desc':'id DESC','date_asc':'id ASC',
+            'name_asc':'job_name COLLATE NOCASE ASC, id DESC',
+            'name_desc':'job_name COLLATE NOCASE DESC, id DESC',
+            'status':'status ASC, id DESC'}
+    if sort not in orders or len(q)>200 or len(status)>40 or len(trigger)>40:
+        raise HTTPException(422,'Filtre invalide')
+    where, params = [], []
     with db.session() as con:
-        jobs={r['id']:db.obj(r,'acl_json') for r in con.execute('SELECT id,acl_json FROM jobs')}
-        rows=con.execute('SELECT id,job_id,job_name,status,trigger,requested_by,queued_at,started_at,finished_at,error,notification_status,notification_error FROM runs ORDER BY id DESC LIMIT 200').fetchall()
-    return {'items':[dict(r) for r in rows if user['role']=='admin' or (r['job_id'] in jobs and security.can_job(user,jobs[r['job_id']],'view'))]}
+        if user['role']!='admin':
+            allowed=[r['id'] for r in con.execute('SELECT id,acl_json FROM jobs')
+                     if security.can_job(user,db.obj(r,'acl_json'),'view')]
+            if not allowed:
+                return {'items':[], 'total':0, 'page':1, 'page_size':page_size, 'pages':1}
+            where.append('job_id IN ('+','.join('?' for _ in allowed)+')')
+            params.extend(allowed)
+        for column, value in (('status',status),('trigger',trigger)):
+            if value:
+                where.append(column+' = ?')
+                params.append(value)
+        if q.strip():
+            where.append("instr(lower(coalesce(job_name,'') || ' ' || coalesce(requested_by,'') || ' #' || id),lower(?)) > 0")
+            params.append(q.strip())
+        clause = ' WHERE '+' AND '.join(where) if where else ''
+        total=con.execute('SELECT COUNT(*) FROM runs'+clause,params).fetchone()[0]
+        pages=max(1,(total+page_size-1)//page_size)
+        page=min(page,pages)
+        rows=con.execute('SELECT id,job_id,job_name,status,trigger,requested_by,queued_at,started_at,finished_at,error,notification_status,notification_error FROM runs'+clause+' ORDER BY '+orders[sort]+' LIMIT ? OFFSET ?',params+[page_size,(page-1)*page_size]).fetchall()
+    return {'items':[dict(r) for r in rows], 'total':total, 'page':page, 'page_size':page_size, 'pages':pages}
 
 
 @app.get('/api/runs/{run_id}')

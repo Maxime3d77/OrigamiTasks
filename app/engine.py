@@ -38,6 +38,7 @@ def run_graph(steps, run_id, step_exec=executor.execute, variables=None):
         return 'success', ''
     lookup = {s['id']: s for s in steps}
     order = [s['id'] for s in steps]
+    failure_targets = {s.get('on_failure') for s in steps}
     ctx = {'run_id': run_id, 'steps': {}, 'last': {}, 'variables': dict(variables or {})}
     current = order[0]
     for _ in range(200):
@@ -49,7 +50,8 @@ def run_graph(steps, run_id, step_exec=executor.execute, variables=None):
             return 'failed', f'Étape inconnue {current}'
         step = lookup[current]
         index = order.index(current)
-        default_next = order[index+1] if index+1 < len(order) else 'END'
+        # An implicit success edge must not enter an explicitly declared failure branch.
+        default_next = next((target for target in order[index+1:] if target not in failure_targets), 'END')
         if not evaluate_condition(step.get('condition'), ctx):
             record_step(run_id, step, 'skipped', 0, 'Condition non remplie', 0)
             ctx['steps'][current] = {'status':'skipped','exit_code':0,'output':''}

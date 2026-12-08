@@ -253,8 +253,10 @@ def execute(step, ctx):
             output = integrations.matrix_message(
                 dict(opts,homeserver=opts.get('homeserver') or cred.get('homeserver')),
                 cred,ctx['run_id'],step['id'],timeout)
-        except (integrations.IntegrationError,httpx.HTTPError,ValueError) as exc:
-            raise StepError('Matrix : '+type(exc).__name__+' (vérifier URL, accès room et coffre)')
+        except integrations.IntegrationError as exc:
+            raise StepError('Matrix : '+str(exc)) from None
+        except (httpx.HTTPError,ValueError) as exc:
+            raise StepError('Matrix : '+type(exc).__name__+' (vérifier URL, accès room et coffre)') from None
         code = 0
     elif typ == 'ansible':
         try:
