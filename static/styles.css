@@ -336,3 +336,7 @@
 .console-search input{flex:1;min-width:120px;max-width:480px}.step-log pre[data-console-output],.run-live-output{background:#15171b;color:#e4e6eb;white-space:pre-wrap;overflow-wrap:anywhere;max-height:460px;overflow:auto}
 
 .status.cancelling{color:var(--yellow)}.status.cancelled{color:var(--muted)}
+
+/* Match the execution dialog footer actions while keeping compact list actions. */
+.modal-footer #runCancelControl{display:inline-flex;align-items:stretch}
+.modal-footer #runCancelControl:empty{display:none}

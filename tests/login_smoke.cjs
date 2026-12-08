@@ -174,5 +174,17 @@ async function runScenario(response,hash=''){
   assert.equal(colored.count,1);assert.equal(colored.total,2);
   assert(colored.html.includes('color:#f87171'));assert(colored.html.includes('&lt;script&gt;'));assert(!colored.html.includes('<script>'));
   assert.equal(conCtx.consoleMarkup('\x1b]8;;https://example.org\x07text\x1b]8;;\x07').html,'text');
+
+  // Stop action matches standard footer buttons; table rows stay compact.
+  const cancelStart=source.indexOf('function canCancelRun(r)');
+  const cancelEnd=source.indexOf('function runsTable(items)',cancelStart);
+  assert(cancelStart>=0&&cancelEnd>cancelStart);
+  const cancelCtx={roleAdmin:()=>true,state:{jobs:[]}};
+  vm.createContext(cancelCtx);vm.runInContext(source.slice(cancelStart,cancelEnd),cancelCtx);
+  const activeRun={id:123,status:'running'};
+  assert(cancelCtx.cancelRunButton(activeRun,false).includes('class="btn danger"'));
+  assert(cancelCtx.cancelRunButton(activeRun).includes('class="btn danger tiny"'));
+  assert.equal(cancelCtx.cancelRunButton({id:123,status:'success'},false),'');
+  assert(source.includes('${cancelRunButton(r,false)}'));
   console.log('login smoke: secure POST, no GET leakage, success and error paths OK');
 })().catch(ex=>{console.error(ex);process.exitCode=1});
