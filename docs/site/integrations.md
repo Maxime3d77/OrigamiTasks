@@ -3,11 +3,25 @@
 ## Matrix / Element
 
 1. Create a dedicated Matrix bot and join it to an **unencrypted** room.
-2. Store an access token in Vault with key `token`.
-3. Add `MATRIX_ALLOWED_HOSTS=matrix.example.org` to `.env` and restart.
-4. Add a `matrix` step with `homeserver`, full `room_id` (`!room:server`), `message`, `credential_id`.
+2. Create an administrator-managed Matrix bot profile in Vault with the HTTPS homeserver and access token.
+3. Use **Test** to validate the token and optionally room membership or send a test message.
+4. Add a `matrix` step, select the vault profile, enter the full room ID or alias, and compose the message. No .env changes are needed.
 
 Messages are sent via `PUT /_matrix/client/v3/rooms/{room}/send/m.room.message/{txn}` with deterministic transaction IDs. **No E2EE, encrypted attachments or interactive approvals yet.** Retry may still encounter room permission errors.
+
+### Rich messages
+
+Choose **Rich text (Markdown)** in a Matrix step. The toolbar inserts bold, italic, strikethrough, code, links, lists, quotations, line breaks and emoji. Preview does not contact Matrix or expand workflow variables.
+
+```markdown
+✅ **Run completed**
+**Run:** #{{ run.id }}
+**Status:** SUCCESS
+
+🔗 [Console](https://tasks.example.org)
+```
+
+Existing workflows retain plain text. Rich delivery uses `org.matrix.custom.html` with a plain-text alternative; raw HTML and Markdown images are not rendered. Workflow variables still work. Rendering may vary by Matrix client.
 
 ## Ansible
 

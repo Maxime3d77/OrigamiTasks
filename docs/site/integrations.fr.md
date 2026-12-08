@@ -9,6 +9,22 @@
 
 L'envoi utilise `PUT /_matrix/client/v3/rooms/{room}/send/m.room.message/{txn}`, avec identifiant de transaction déterministe. **Pas encore de chiffrement E2EE, pièces jointes chiffrées ou approbation interactive.** Les permissions de la room doivent permettre au bot d'envoyer.
 
+### Messages enrichis
+
+Dans un bloc Matrix, sélectionner **Texte enrichi (Markdown)**. La barre d'outils insère le gras, l'italique, le barré, le code, les liens, les listes, les citations, les sauts de ligne et les emojis. Le bouton **Aperçu du message** ne contacte pas Matrix et ne résout pas les variables.
+
+Exemple : 
+
+```markdown
+✅ **Exécution terminée**
+**Exécution :** #{{ run.id }}
+**Statut :** SUCCESS
+
+🔗 [Console](https://tasks.example.org)
+```
+
+Le format simple reste celui des workflows existants. L'envoi enrichi utilise `org.matrix.custom.html` avec une alternative texte ; le HTML brut et les images Markdown ne sont pas rendus. Les variables de workflow restent disponibles. Le rendu peut varier selon le client Matrix.
+
 ## Ansible
 
 Installer Ansible sur un **runner SSH dédié**, jamais dans le conteneur API. Déployer les playbooks autorisés dans `/opt/origamitasks/ansible/playbooks/` et les inventaires dans `/opt/origamitasks/ansible/inventories/`. Déclarer le fingerprint SSH et le credential du compte de service. Le bloc `ansible` accepte `playbook`, `inventory` relatifs, `limit`, `extra_vars` JSON, et `check` pour la simulation. Restreindre sudo et les accès du compte runner.

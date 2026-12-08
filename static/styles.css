@@ -303,3 +303,6 @@
 /* Shared execution status palette */
 .status.completed{color:var(--success);background:color-mix(in srgb,var(--success) 13%,transparent);border:1px solid color-mix(in srgb,var(--success) 25%,transparent)}
 .status.uncertain{color:var(--yellow);background:color-mix(in srgb,var(--yellow) 16%,transparent);border:1px solid color-mix(in srgb,var(--yellow) 32%,transparent)}
+
+/* Matrix rich text composer uses the existing theme tokens. */
+.matrix-composer{min-width:0;gap:8px}.matrix-toolbar{display:flex;flex-wrap:wrap;gap:5px;align-items:center}.matrix-toolbar .btn{min-width:30px}.matrix-emojis .btn{font-size:15px;padding:3px 7px}.matrix-composer textarea{min-height:180px;line-height:1.55}.matrix-preview-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.matrix-preview{border:1px solid var(--stroke);border-radius:10px;padding:14px;background:var(--field);color:var(--text);overflow-wrap:anywhere;line-height:1.5}.matrix-preview p{margin:0 0 .75em}.matrix-preview p:last-child{margin-bottom:0}.matrix-preview pre{white-space:pre-wrap;overflow-wrap:anywhere}.matrix-preview code{background:var(--panel2);padding:2px 4px;border-radius:4px}.matrix-preview blockquote{margin:6px 0;padding-left:12px;border-left:3px solid var(--muted)}.matrix-preview-link{color:var(--yellow);text-decoration:underline}

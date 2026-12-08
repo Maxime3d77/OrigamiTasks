@@ -798,7 +798,7 @@ const FIELDS={
  agent:[['agent_id','Agent enregistré','agent'],['action','Action','select:inventory|script|processes|disk|service_status|service_start|service_stop|service_restart'],['script','Bash (Linux) ou PowerShell (Windows)','textarea'],['service','Nom du service','text'],['timeout','Timeout en secondes','number'],['approved','Confirmer action sur service','checkbox']],
  directory:[['action','Opération LDAP/AD','select:search|get_user|create_user|modify_user|group_add|group_remove|enable_user|disable_user|unlock_user|reset_password'],['uri','Serveur LDAP (facultatif si configuré en administration)','text'],['starttls','Utiliser STARTTLS','checkbox'],['base_dn','Base DN autorisée','text'],['target_dn','DN de compte ciblé','text'],['group_dn','DN de groupe ciblé','text'],['lookup_attribute','Rechercher par','select:sAMAccountName|uid|cn|mail|userPrincipalName'],['lookup_value','Valeur exacte recherchée','text'],['read_attributes','Attributs affichés (virgules)','text'],['attributes','Attributs JSON (création/modification)','textarea'],['member_attribute','Attribut de groupe','select:member|uniqueMember'],['credential_id','Compte LDAP du coffre (facultatif avec Administration / LDAP)','credential'],['password_credential_id','Secret nouveau mot de passe (reset)','credential'],['approved','Confirmer écriture annuaire','checkbox']],
 
- matrix:[['homeserver','Homeserver HTTPS','text'],['room_id','Room ID Matrix (!...:serveur)','text'],['message','Message (variables possibles)','textarea'],['credential_id','Token bot Matrix','credential']],
+ matrix:[['homeserver','Homeserver HTTPS','text'],['room_id','Room ID Matrix (!...:serveur)','text'],['message_format','Format du message','matrix-format'],['message','Message (variables possibles)','matrix-message'],['credential_id','Token bot Matrix','credential']],
  ansible:[['ssh_server_id','Serveur SSH du runner (inventaire)','ssh-target'],['host','Runner Ansible SSH (ancienne configuration)','text'],['port','Port SSH','number'],['playbook','Playbook dans /opt/origamitasks/ansible/playbooks','text'],['inventory','Inventaire dans /opt/origamitasks/ansible/inventories','text'],['limit','Limite de groupes / hôtes','text'],['extra_vars','Variables JSON','textarea'],['check','Mode --check','checkbox'],['credential_id','Identifiant SSH du runner','credential']],
  proxmox:[['datacenter_id','Datacenter déclaré','datacenter'],['action','Opération','select:inventory|start|shutdown|reboot'],['node','Nœud cible (actions uniquement)','text'],['vmid','VMID (actions uniquement)','number'],['approved','Autoriser explicitement cette action','checkbox']],
   data:[['action','Opération Data','select:json_select|json_pretty|csv_to_json|json_to_csv'],['input','Texte JSON/CSV ou {{ steps.ID.output }}','textarea'],['path','Chemin JSON simple (ex. items.0.name)','text'],['delimiter','Séparateur CSV','select:comma|semicolon|tab']],
@@ -1392,6 +1392,72 @@ function connectionModeWidget(step){
   +option([['vault','Utiliser le coffre-fort (recommandé)'],['manual','Configuration réseau manuelle']],mode)
   +'</select></div><p class="hint">'+e(help[mode]||'')+'</p></div>';
 }
+function matrixMessageField(value,format){
+ const rich=format==='markdown';
+ const tools=[['bold','<b>B</b>','Gras'],['italic','<i>I</i>','Italique'],['strike','<s>S</s>','Barré'],['code','&lt;/&gt;','Code'],['list','• Liste','Liste à puces'],['quote','❝','Citation'],['link','🔗','Lien'],['break','↵','Saut de ligne']];
+ const emojis=['✅','❌','⚠️','ℹ️','🚀','⏱️','📁','🔗','🔧','🟢','🔴','🎉','🔔','📊','🔒','🖥️'];
+ return '<div class="field full matrix-composer"><span>Message (variables possibles)</span>'
+ +'<div class="matrix-toolbar" data-matrix-rich '+(rich?'':'hidden')+' role="group" aria-label="Mise en forme Matrix">'
+ +tools.map(([key,label,help])=>'<button type="button" class="btn tiny" data-action="matrix-format" data-value="'+key+'" title="'+e(help)+'" aria-label="'+e(help)+'">'+label+'</button>').join('')
+ +'<button type="button" class="btn tiny" data-action="matrix-template">Modèle de notification</button></div>'
+ +'<div class="matrix-toolbar matrix-emojis" role="group" aria-label="Insérer un emoji">'+emojis.map(v=>'<button type="button" class="btn tiny" data-action="matrix-emoji" data-value="'+e(v)+'" aria-label="Insérer '+e(v)+'">'+e(v)+'</button>').join('')+'</div>'
+ +'<textarea name="cfg_message" rows="8" maxlength="15000" placeholder="Saisir le message Matrix...">'+e(value)+'</textarea>'
+ +'<p class="hint">Variables : <code>{{ run.id }}</code>, <code>{{ var.nom }}</code>, <code>{{ steps.ID.output }}</code>, <code>{{ steps.ID.status }}</code>. Les sauts de ligne et les emojis sont conservés.</p>'
+ +'<div class="matrix-preview-tools" data-matrix-rich '+(rich?'':'hidden')+'><button type="button" class="btn tiny" data-action="matrix-preview">👁 Aperçu du message</button><span class="hint">Aperçu sans envoi ; variables non résolues.</span></div>'
+ +'<div class="matrix-preview" aria-live="polite" hidden></div></div>';
+}
+function updateMatrixMode(){
+ const form=$('.modal');if(!form)return;
+ const rich=form.querySelector('[name="cfg_message_format"]')?.value==='markdown';
+ form.querySelectorAll('[data-matrix-rich]').forEach(x=>x.hidden=!rich);
+ const preview=form.querySelector('.matrix-preview');if(preview){preview.hidden=true;preview.textContent='';}
+}
+function matrixInsert(action,value){
+ const box=$('.modal [name="cfg_message"]');if(!box)return;
+ let start=box.selectionStart,end=box.selectionEnd,selected=box.value.slice(start,end);
+ let insert='',offset=null;
+ if(action==='matrix-emoji'){insert=value;}
+ else if(action==='matrix-template'){
+  if(box.value.trim()&&!confirm('Remplacer le message par le modèle de notification ?'))return;
+  start=0;end=box.value.length;
+  insert='✅ **Exécution terminée**\n**Exécution :** #{{ run.id }}\n**Statut :** SUCCESS\n\n🔗 [Lien vers la console](https://tasks.example.org)';
+ }else{
+  const tick=String.fromCharCode(96);
+  const wrappers={bold:['**','**','texte'],italic:['_','_','texte'],strike:['~~','~~','texte'],code:[tick,tick,'code'],link:['[','](https://example.org)','Lien']};
+  if(wrappers[value]){const [a,b,placeholder]=wrappers[value];insert=a+(selected||placeholder)+b;if(!selected)offset=[a.length,a.length+placeholder.length];}
+  else if(value==='list')insert=(start&&box.value[start-1]!=='\n'?'\n':'')+(selected||'Élément').split('\n').map(l=>'- '+l).join('\n')+'\n';
+  else if(value==='quote')insert=(start&&box.value[start-1]!=='\n'?'\n':'')+(selected||'Citation').split('\n').map(l=>'> '+l).join('\n')+'\n';
+  else if(value==='break')insert='\n';
+  else return;
+ }
+ if(box.value.length-(end-start)+insert.length>15000){toast('Message trop long',false);return;}
+ box.setRangeText(insert,start,end,'end');
+ box.focus();
+ if(offset)box.setSelectionRange(start+offset[0],start+offset[1]);
+ const preview=$('.modal .matrix-preview');if(preview){preview.hidden=true;preview.textContent='';}
+}
+async function previewMatrix(){
+ const box=$('.modal [name="cfg_message"]'),preview=$('.modal .matrix-preview');
+ if(!box||!preview)return;
+ preview.hidden=false;preview.textContent='Calcul de l’aperçu…';
+ const source=box.value;
+ try{
+  const r=await api('/matrix/preview','POST',{message:source,message_format:'markdown'});
+  if(!preview.isConnected||box.value!==source||$('.modal [name="cfg_message_format"]')?.value!=='markdown')return;
+  const parsed=new DOMParser().parseFromString(r.formatted_body||'','text/html');
+  const tags=new Set(['P','BR','STRONG','EM','S','DEL','CODE','PRE','UL','OL','LI','BLOCKQUOTE','H1','H2','H3','H4','H5','H6','HR','A']);
+  function append(node,target){
+   if(node.nodeType===3){target.appendChild(document.createTextNode(node.textContent));return;}
+   if(node.nodeType!==1)return;
+   if(!tags.has(node.tagName)){for(const child of node.childNodes)append(child,target);return;}
+   const item=document.createElement(node.tagName==='A'?'span':node.tagName.toLowerCase());
+   if(node.tagName==='A'){item.className='matrix-preview-link';item.title=node.getAttribute('href')||'';}
+   for(const child of node.childNodes)append(child,item);
+   target.appendChild(item);
+  }
+  preview.textContent='';for(const child of parsed.body.childNodes)append(child,preview);
+ }catch(ex){if(preview.isConnected)preview.textContent=ex.message;}
+}
 function stepConfigFields(step){
  const schema=CONNECTION_STEP_TYPES[step.type],mode=stepConnectionMode(step);
  const fields=FIELDS[step.type]||[];
@@ -1404,6 +1470,8 @@ function stepConfigFields(step){
   return true;
  }).map(([key,label,type])=>{
   const value=step.config?.[key]??'';
+  if(type==='matrix-format')return selectField(label,'cfg_'+key,[['plain','Texte simple'],['markdown','Texte enrichi (Markdown)']],value||'plain');
+  if(type==='matrix-message')return matrixMessageField(value,step.config?.message_format);
   if(type==='textarea')return '<div class="field full"><span>'+e(label)+'</span><textarea name="cfg_'+e(key)+'">'+e(value)+'</textarea></div>';
   if(type==='checkbox')return field(label,'cfg_'+key,value,'checkbox');
   if(type==='agent')return selectField(label,'cfg_'+key,[['','— Sélectionner —'],...state.agents.filter(a=>a.enrolled&&!a.revoked).map(a=>[a.id,a.name+' ('+a.platform+')'])],value);
@@ -1507,6 +1575,8 @@ async function hydrateAdmins(){if(!roleAdmin())return;try{if(state.page==='users
 function bindLocal(){hydrateAdmins();if(state.page==='ldap')hydrateLDAP();if(state.page==='agents')scheduleAgentBatchPoll()}
 async function refresh(){await load();if(state.page==='runs'){if(document.activeElement?.name?.startsWith('run_'))return;await loadRunPage()}else render()}
 async function handleClick(ev){const b=ev.target.closest('[data-action], [data-page]');if(!b)return;const a=b.dataset.action||'page',id=Number(b.dataset.id);try{if(a==='overview-tab'){state.dashboardTab=b.dataset.value||'tasks';render();return}
+ if(['matrix-format','matrix-emoji','matrix-template'].includes(a)){matrixInsert(a,b.dataset.value);return}
+ if(a==='matrix-preview'){await previewMatrix();return}
  if(a==='graph-zoom-in'){graphZoomTo((state.graphZoom||1)*1.25);return}
  if(a==='graph-zoom-out'){graphZoomTo((state.graphZoom||1)/1.25);return}
  if(a==='graph-zoom-reset'){graphZoomTo(1);return}
@@ -1914,6 +1984,7 @@ async function bootstrap(){document.addEventListener('submit',handleSubmit);
   graphZoomTo((state.graphZoom||1)*(ev.deltaY>0?0.9:1.1),ev.clientX,ev.clientY);
  },{passive:false});
 try{initTheme();decorateSidebar()}catch(ex){console.error('OrigamiTasks initialisation:',ex)}try{const r=await api('/me');state.user=r.user;$('#auth').hidden=true;$('#application').hidden=false;$('#adminNav').hidden=!roleAdmin();if(!roleAdmin())$$('.side-admin').forEach(x=>x.hidden=true);$('#userAvatar').textContent=initials();await load();showPage('dashboard')}catch{$('#auth').hidden=false;$('#application').hidden=true}document.addEventListener('click',handleClick);document.addEventListener('input',ev=>{
+ if(ev.target.name==='cfg_message'){const preview=$('.modal .matrix-preview');if(preview){preview.hidden=true;preview.textContent='';}}
  if(ev.target.id==='credentialSearch'){state.credentialSearch=ev.target.value;filterCredentialRows()}
  if(ev.target.matches('#credentialTestForm [name="manual_host"]')){
   const panel=document.getElementById('sshHostTrustPanel');
@@ -1927,6 +1998,7 @@ try{initTheme();decorateSidebar()}catch(ex){console.error('OrigamiTasks initiali
  if(ev.target.id==='proxmoxResourceSearch'&&state.proxmoxDiscovery){state.proxmoxDiscovery.query=ev.target.value;state.proxmoxDiscovery.page=0;renderProxmoxDiscoveryResults();}
  if(ev.target.id==='proxmoxDcSearch'){const q=ev.target.value.toLowerCase().trim();$$('[data-dc-search]').forEach(card=>card.hidden=!card.dataset.dcSearch.includes(q));}
  if(ev.target.id==='catalogSearch'){const q=ev.target.value.toLowerCase().trim();$$('.catalog-search-item').forEach(card=>card.hidden=!card.dataset.search.includes(q));}});document.addEventListener('change',async ev=>{
+ if(ev.target.name==='cfg_message_format'){updateMatrixMode();return}
  if(ev.target.matches('[data-ssh-filter-group]'))sshRefreshPicker(ev.target.closest('[data-ssh-picker]'));
  if(ev.target.id==='sshInventoryGroupFilter'){state.sshInventoryGroupFilter=ev.target.value;render();}
  if(ev.target.closest('#credentialTestForm')){
