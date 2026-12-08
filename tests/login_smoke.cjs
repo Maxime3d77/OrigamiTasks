@@ -186,5 +186,21 @@ async function runScenario(response,hash=''){
   assert(cancelCtx.cancelRunButton(activeRun).includes('class="btn danger tiny"'));
   assert.equal(cancelCtx.cancelRunButton({id:123,status:'success'},false),'');
   assert(source.includes('${cancelRunButton(r,false)}'));
+
+  const principalStart=source.indexOf('function portalPrincipalValues(values)');
+  const principalEnd=source.indexOf('function portalEditor(id)',principalStart);
+  assert(principalStart>=0&&principalEnd>principalStart);
+  const principalCtx={e:v=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')};
+  vm.createContext(principalCtx);vm.runInContext(source.slice(principalStart,principalEnd),principalCtx);
+  assert.deepEqual(Array.from(principalCtx.portalPrincipalValues([' Team ','team','Operator',''])),['team','operator']);
+  const principals=[{username:'operator',display_name:'Example User',source:'ldap'},{username:'admin',display_name:'Administrator',source:'local'}];
+  assert.equal(principalCtx.portalPrincipalRows('users',principals,'example')[0].key,'operator');
+  assert.equal(principalCtx.portalPrincipalRows('users',principals,'admin').length,1);
+  assert.equal(principalCtx.portalPrincipalRows('groups',[{name:'Operations',source:'LDAP'}],'oper')[0].key,'Operations');
+  const fieldMarkup=principalCtx.portalPrincipalField('groups','Groups',['team','ops']);
+  assert(fieldMarkup.includes('type="hidden" name="groups"'));
+  assert(fieldMarkup.includes('data-action="portal-principal-open"'));
+  assert(fieldMarkup.includes('team')&&fieldMarkup.includes('ops'));
+  assert(!principalCtx.portalPrincipalChips(['<script>']).includes('<script>'));
   console.log('login smoke: secure POST, no GET leakage, success and error paths OK');
 })().catch(ex=>{console.error(ex);process.exitCode=1});

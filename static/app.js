@@ -154,6 +154,56 @@ async function hydratePortal(page){
  }catch(ex){if(state.page===page&&$('#portalContent'))$('#portalContent').textContent=ex.message}
 }
 const portalBindings=[['ansible_limit','Ansible : limite des hôtes'],['ansible_mode','Ansible : mode d’exécution'],['ssh_host','SSH : serveur (mode manuel)'],['ssh_service','SSH : redémarrage de service']];
+function portalPrincipalValues(values){
+ return [...new Set((values||[]).map(v=>String(v).trim().toLowerCase()).filter(Boolean))];
+}
+function portalPrincipalChips(values){
+ return portalPrincipalValues(values).map(v=>'<span class="chip tag">'+e(v)+'</span>').join('')||'<span class="hint">Aucune sélection</span>';
+}
+function portalPrincipalField(kind,label,values){
+ return '<div class="field"><span>'+e(label)+'</span><div class="inline-picker"><input type="hidden" name="'+kind+'" value="'+e(portalPrincipalValues(values).join('\n'))+'"><div class="selected-items" data-portal-principals="'+kind+'">'+portalPrincipalChips(values)+'</div><button type="button" class="btn" data-action="portal-principal-open" data-kind="'+kind+'">Rechercher / sélectionner</button></div></div>';
+}
+function portalPrincipalRows(kind,items,query){
+ const q=String(query||'').trim().toLowerCase();
+ return items.map(x=>kind==='users'?{key:x.username,label:x.display_name||x.username,detail:x.username+' · '+x.source}:{key:x.name,label:x.name,detail:x.source})
+ .filter(x=>typeof x.key==='string'&&(!q||[x.key,x.label,x.detail].some(v=>String(v||'').toLowerCase().includes(q))))
+ .sort((a,b)=>a.label.localeCompare(b.label,'fr',{sensitivity:'base'}));
+}
+function drawPortalPrincipalResults(){
+ const p=state.portalPrincipalPicker,layer=$('#portalPrincipalLayer');
+ if(!p||!layer)return;
+ const rows=portalPrincipalRows(p.kind,p.items,p.query);
+ $('[data-portal-principal-selected]',layer).innerHTML=p.selected.map(v=>'<button type="button" class="chip tag" data-action="portal-principal-toggle" data-value="'+e(v)+'">'+e(v)+' ×</button>').join('')||'<span class="hint">Aucune sélection</span>';
+ $('[data-portal-principal-results]',layer).innerHTML=rows.map(x=>{const active=p.selected.includes(x.key.toLowerCase());return '<button type="button" class="group-choice" data-action="portal-principal-toggle" data-value="'+e(x.key)+'" aria-pressed="'+active+'"><b>'+e(x.label)+'</b><small>'+e(x.detail)+'</small><span>'+(active?'✓':'＋')+'</span></button>';}).join('')||'<p class="hint">'+(p.loading?'Recherche en cours…':'Aucun résultat')+'</p>';
+ $('[data-portal-principal-warning]',layer).textContent=p.warning||'';
+}
+async function searchPortalPrincipals(p){
+ if(state.portalPrincipalPicker!==p||!$('#portalPrincipalLayer'))return;
+ const seq=++p.seq;
+ p.loading=true;p.warning='';drawPortalPrincipalResults();
+ try{
+  const result=await api(p.kind==='users'?'/users':'/directory/groups?q='+encodeURIComponent(p.query));
+  if(state.portalPrincipalPicker!==p||seq!==p.seq||!$('#portalPrincipalLayer'))return;
+  p.items=result.items||[];p.warning=result.warning||'';
+ }catch(ex){
+  if(state.portalPrincipalPicker!==p||seq!==p.seq||!$('#portalPrincipalLayer'))return;
+  p.items=[];p.warning=ex.message;
+ }finally{
+  if(state.portalPrincipalPicker===p&&seq===p.seq&&$('#portalPrincipalLayer')){p.loading=false;drawPortalPrincipalResults();}
+ }
+}
+function openPortalPrincipals(kind){
+ if(!['users','groups'].includes(kind))return;
+ const field=$('#portalEditor')?.querySelector('[name="'+kind+'"]');
+ if(!field)return;
+ const p={kind,field,selected:portalPrincipalValues(field.value.split('\n')),items:[],query:'',seq:0,loading:true,warning:''};
+ state.portalPrincipalPicker=p;
+ const users=kind==='users';
+ openLayer('portalPrincipalLayer',users?'Sélection des utilisateurs':'Sélection des groupes',
+ '<div class="field"><span>Sélection actuelle (cliquer pour retirer)</span><div class="selected-items" data-portal-principal-selected></div></div><div class="field"><span>Rechercher</span><input id="portalPrincipalSearch" autocomplete="off" placeholder="'+(users?'Nom, prénom ou identifiant…':'Nom du groupe…')+'"></div><p class="hint">'+(users?'Comptes connus d’OrigamiTasks (locaux et LDAP déjà connectés).':'Groupes connus et groupes de l’annuaire LDAP configuré. Affinez la recherche pour les grands annuaires.')+'</p><p class="hint" data-portal-principal-warning role="status"></p><div class="group-results" data-portal-principal-results></div><div class="tool-row portal-picker-actions"><button type="button" class="btn" data-action="layer-close" data-layer="portalPrincipalLayer">Annuler</button><button type="button" class="btn primary" data-action="portal-principal-done">Valider la sélection</button></div>');
+ drawPortalPrincipalResults();$('#portalPrincipalSearch')?.focus();searchPortalPrincipals(p);
+}
+
 function portalEditor(id){
  const found=(state.portalForms||[]).find(f=>f.id===id);
  if(id&&!found)return;
@@ -179,7 +229,7 @@ function drawPortalEditor(){
  const area=(key,label,value)=>'<label class="field full"><span>'+label+'</span><textarea name="'+key+'" rows="3">'+e(value||'')+'</textarea></label>';
  const check=(key,label)=>'<label class="field checkbox"><input type="checkbox" name="'+key+'" '+(d[key]?'checked':'')+'><span>'+label+'</span></label>';
  const fieldRows=d.fields.map((f,i)=>'<div class="panel" data-portal-field><div class="panel-title"><b>Champ '+(i+1)+'</b><button type="button" class="btn tiny danger" data-action="portal-remove-field" data-index="'+i+'">Supprimer</button></div><div class="form-grid">'+input('key','Nom technique',f.key)+input('label','Libellé visible',f.label)+selectField('Étape cible','step_id',[['','Sélectionner'],...(job?.steps_json||[]).filter(s=>['ansible','ssh'].includes(s.type)).map(s=>[s.id,s.name])],f.step_id)+selectField('Liaison','binding',portalBindings,f.binding)+area('choices','Valeurs autorisées (une par ligne)',f.choices.join('\n'))+input('default','Valeur par défaut (facultative)',f.default)+'</div><p class="hint">Modes : execute, check, syntax_check, list_hosts. Pour un service SSH, utiliser la commande exacte systemctl restart {{ var.nom }} (ou sudo -n), avec le même nom technique.</p></div>').join('');
- modal(d.id?'Modifier le formulaire':'Nouveau formulaire','<div id="portalEditor" class="form-grid">'+input('name','Nom du formulaire',d.name)+selectField('Workflow associé','job_id',state.jobs.map(j=>[j.id,j.name]),d.job_id)+area('description','Description',d.description)+check('enabled','Publier le formulaire')+check('show_logs','Autoriser les demandeurs à lire leurs logs complets')+check('require_reason','Exiger un motif')+area('users','Utilisateurs autorisés (un login par ligne)',d.users.join('\n'))+area('groups','Groupes autorisés (un nom par ligne)',d.groups.join('\n'))+'<div class="field full"><p class="hint">Les droits du portail sont indépendants des droits de modification du workflow. Toute modification des étapes nécessite une nouvelle validation du formulaire. Vérifiez les cibles Ansible et le contenu du workflow avant publication.</p>'+fieldRows+'<button class="btn" data-action="portal-add-field">＋ Ajouter un champ</button></div></div>','<button class="btn" data-action="modal-close">Annuler</button><button class="btn primary" data-action="portal-save">Enregistrer et valider</button>',true);
+ modal(d.id?'Modifier le formulaire':'Nouveau formulaire','<div id="portalEditor" class="form-grid">'+input('name','Nom du formulaire',d.name)+selectField('Workflow associé','job_id',state.jobs.map(j=>[j.id,j.name]),d.job_id)+area('description','Description',d.description)+check('enabled','Publier le formulaire')+check('show_logs','Autoriser les demandeurs à lire leurs logs complets')+check('require_reason','Exiger un motif')+portalPrincipalField('users','Utilisateurs autorisés',d.users)+portalPrincipalField('groups','Groupes autorisés',d.groups)+'<div class="field full"><p class="hint">Les droits du portail sont indépendants des droits de modification du workflow. Toute modification des étapes nécessite une nouvelle validation du formulaire. Vérifiez les cibles Ansible et le contenu du workflow avant publication.</p>'+fieldRows+'<button class="btn" data-action="portal-add-field">＋ Ajouter un champ</button></div></div>','<button class="btn" data-action="modal-close">Annuler</button><button class="btn primary" data-action="portal-save">Enregistrer et valider</button>',true);
 }
 function openPortalForm(id){
  const f=(state.portalForms||[]).find(x=>x.id===id);if(!f)return;
@@ -188,6 +238,21 @@ function openPortalForm(id){
  modal(e(f.name),'<div id="portalLaunch"><p>'+e(f.description)+'</p>'+f.fields.map(field=>selectField(e(field.label),'portal_'+field.key,[['','— Sélectionner —'],...field.choices.map(v=>[v,field.binding==='ansible_mode'?labels[v]||v:v])],field.default)).join('')+'<label class="field"><span>Motif '+(f.require_reason?'(obligatoire)':'(facultatif)')+'</span><textarea name="portal_reason" maxlength="500" rows="3"></textarea></label><p class="hint">Le workflow sera exécuté avec les valeurs choisies. Les modifications réelles ne sont pas annulables.</p></div>','<button class="btn" data-action="modal-close">Annuler</button><button class="btn primary" data-action="portal-submit">Lancer</button>',true);
 }
 async function portalAction(a,b,id){
+ if(a==='portal-principal-open'){openPortalPrincipals(b.dataset.kind);return;}
+ if(a==='portal-principal-toggle'){
+  const p=state.portalPrincipalPicker;if(!p||!$('#portalPrincipalLayer'))return;
+  const key=String(b.dataset.value||'').toLowerCase();if(!key)return;
+  if(p.selected.includes(key))p.selected=p.selected.filter(v=>v!==key);
+  else {if(p.selected.length>=100)return toast('100 sélections maximum',false);p.selected.push(key);}
+  drawPortalPrincipalResults();return;
+ }
+ if(a==='portal-principal-done'){
+  const p=state.portalPrincipalPicker;if(!p||!p.field.isConnected)return;
+  p.field.value=p.selected.join('\n');
+  const target=$('#portalEditor')?.querySelector('[data-portal-principals="'+p.kind+'"]');
+  if(target)target.innerHTML=portalPrincipalChips(p.selected);
+  clearTimeout(p.timer);state.portalPrincipalPicker=null;closeLayer('portalPrincipalLayer');return;
+ }
  if(a==='portal-create'||a==='portal-edit'){portalEditor(a==='portal-edit'?id:null);return;}
  if(a==='portal-open'){openPortalForm(id);return;}
  if(a==='portal-add-field'||a==='portal-remove-field'){portalCapture();if(a==='portal-add-field')state.portalDraft.fields.push({key:'',label:'',step_id:'',binding:'ansible_limit',choices:[],default:''});else state.portalDraft.fields.splice(Number(b.dataset.index),1);drawPortalEditor();return;}
@@ -2258,6 +2323,13 @@ async function bootstrap(){document.addEventListener('submit',handleSubmit);
   graphZoomTo((state.graphZoom||1)*(ev.deltaY>0?0.9:1.1),ev.clientX,ev.clientY);
  },{passive:false});
 try{initTheme();decorateSidebar()}catch(ex){console.error('OrigamiTasks initialisation:',ex)}try{const r=await api('/me');state.user=r.user;$('#auth').hidden=true;$('#application').hidden=false;$('#adminNav').hidden=!roleAdmin();if(!roleAdmin())$$('.side-admin').forEach(x=>x.hidden=true);$('#userAvatar').textContent=initials();await load();await openStartupLocation()}catch{$('#auth').hidden=false;$('#application').hidden=true}window.addEventListener('hashchange',()=>{if(state.user&&parseDeepLink(window.location.hash))openStartupLocation().catch(ex=>toast(ex.message,false))});document.addEventListener('click',handleClick);document.addEventListener('input',ev=>{
+ if(ev.target.id==='portalPrincipalSearch'){
+  const p=state.portalPrincipalPicker;if(!p)return;
+  p.query=ev.target.value;clearTimeout(p.timer);
+  if(p.kind==='groups'){p.seq++;p.loading=true;p.items=[];drawPortalPrincipalResults();p.timer=setTimeout(()=>searchPortalPrincipals(p),250);}
+  else drawPortalPrincipalResults();
+  return;
+ }
  if(ev.target.matches('[data-console-search]')){updateConsole(ev.target.closest('[data-console]')?.querySelector('[data-console-output]'));return;}
  if(ev.target.name==='cfg_message'){const preview=$('.modal .matrix-preview');if(preview){preview.hidden=true;preview.textContent='';}}
  if(ev.target.id==='credentialSearch'){state.credentialSearch=ev.target.value;filterCredentialRows()}
