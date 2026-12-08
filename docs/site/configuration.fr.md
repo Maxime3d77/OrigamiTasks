@@ -87,7 +87,7 @@ Le test avec FQDN manuel n'ajoute pas ce FQDN à l'inventaire. En mode `accept-n
 
 ### Test SSH ponctuel sans inventaire
 
-Dans **Coffre-fort → Identité SSH → Tester**, choisir **Saisie manuelle**, indiquer le FQDN du serveur (par exemple `serveur.fr`) et son port SSH, 22 par défaut. La clé ou le mot de passe du coffre sont testés sur ce serveur, sans inscrire le FQDN dans l’inventaire ni l’enregistrer dans l’identité. Les modes **Inventaire SSH** et **Ancien hôte** restent disponibles. Le fichier `known_hosts` mémorise automatiquement les nouvelles clés en mode `accept-new`, puis refuse toute substitution.
+Dans **Coffre-fort → Identité SSH → Tester**, choisir **Saisie manuelle**, indiquer le FQDN du serveur (par exemple `server.example.org`) et son port SSH, 22 par défaut. La clé ou le mot de passe du coffre sont testés sur ce serveur, sans inscrire le FQDN dans l’inventaire ni l’enregistrer dans l’identité. Les modes **Inventaire SSH** et **Ancien hôte** restent disponibles. Le fichier `known_hosts` mémorise automatiquement les nouvelles clés en mode `accept-new`, puis refuse toute substitution.
 
 ### Import de certificats LDAP CRT, DER ou PEM
 
