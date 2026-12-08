@@ -9,16 +9,14 @@ from app.main import app
 
 
 def test_hosts_must_be_allowlisted_and_https(monkeypatch):
-    monkeypatch.setattr(config,'MATRIX_ALLOWED_HOSTS','matrix.example.org')
     assert integrations.authorized_origin('https://matrix.example.org','matrix.example.org')=='https://matrix.example.org'
     for address in ['http://matrix.example.org','https://evil.example.org','https://matrix.example.org@evil.example.org',
                     'https://matrix.example.org/evil','https://matrix.example.org?target=evil']:
         with pytest.raises(integrations.IntegrationError):
-            integrations.authorized_origin(address,config.MATRIX_ALLOWED_HOSTS)
+            integrations.authorized_origin(address,'matrix.example.org')
 
 
 def test_matrix_uses_v3_api_and_vault_token(monkeypatch):
-    monkeypatch.setattr(config,'MATRIX_ALLOWED_HOSTS','matrix.example.org')
     requests=[]
     class Fake:
         def __init__(self,**kw):
@@ -33,7 +31,7 @@ def test_matrix_uses_v3_api_and_vault_token(monkeypatch):
             return response
     monkeypatch.setattr(integrations.httpx,'Client',Fake)
     options={'homeserver':'https://matrix.example.org','room_id':'!ops:matrix.example.org','message':'Sauvegarde OK'}
-    result=integrations.matrix_message(options,{'token':'top-secret-matrix'},21,'notify',15)
+    result=integrations.matrix_message(options,{'token':'top-secret-matrix','homeserver':'https://matrix.example.org'},21,'notify',15)
     assert '$ok:matrix.example.org' in result
     assert 'top-secret-matrix' not in result
     assert requests[0][0].endswith('/rooms/%21ops%3Amatrix.example.org/send/m.room.message/origami-21-notify')

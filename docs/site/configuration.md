@@ -31,7 +31,7 @@ The `.env.example` file is the normative list of settings. Restart the container
 | `ALLOW_LOCAL_EXECUTION` | Execute shell/Pwsh inside control-plane container | `false` |
 | `ORIGAMI_EXECUTOR_WORKERS` | Concurrent workflow workers | Start with `2`; single API instance only |
 | `MAX_STEP_SECONDS` | Upper bound for one step | `1800` |
-| `MATRIX_ALLOWED_HOSTS` | Explicit Matrix homeserver hostnames | e.g. `matrix.example.org` |
+| Matrix / Element | HTTPS homeserver trusted via administrator-managed **Vault** connection; no `.env` variable | e.g. `https://matrix.aday.fr` |
 | `PROXMOX_ALLOWED_HOSTS` | Legacy external allow-list for other connector paths | **Not required for Proxmox DC/token profiles stored in the web UI** |
 | `CONNECTION_TEST_ALLOWED_HOSTS` | Exact allow-listed HTTPS hosts for generic API credential GET diagnostics | Empty by default; set only trusted hosts |
 | `PROXMOX_CA_CERT` | Trusted PEM CA file inside container | Optional if system CA trusted |

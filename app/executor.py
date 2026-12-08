@@ -241,8 +241,18 @@ def execute(step, ctx):
             raise StepError('Données : '+str(exc)) from None
         code = 0
     elif typ == 'matrix':
+        # Legacy steps without connection_mode still require a typed Matrix
+        # credential. A generic/API secret must not authorize bot delivery.
+        with db.session() as con:
+            matrix_profile=con.execute(
+                'SELECT kind FROM credentials WHERE id=?',(opts.get('credential_id'),)
+            ).fetchone()
+        if not matrix_profile or matrix_profile['kind'] != 'matrix':
+            raise StepError('Matrix : sélectionner une connexion Matrix autorisée dans le coffre')
         try:
-            output = integrations.matrix_message(dict(opts,homeserver=opts.get('homeserver') or cred.get('homeserver')),cred,ctx['run_id'],step['id'],timeout)
+            output = integrations.matrix_message(
+                dict(opts,homeserver=opts.get('homeserver') or cred.get('homeserver')),
+                cred,ctx['run_id'],step['id'],timeout)
         except (integrations.IntegrationError,httpx.HTTPError,ValueError) as exc:
             raise StepError('Matrix : '+type(exc).__name__+' (vérifier URL, accès room et coffre)')
         code = 0

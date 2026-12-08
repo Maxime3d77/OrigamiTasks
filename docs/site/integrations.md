@@ -33,3 +33,5 @@ HTTP REST calls support headers, bearer token and request body. FTP defaults to 
 ## Proxmox
 
 See [Proxmox task integration](proxmox.md) for inventory, authorization and approved workflow operations.
+
+The destination is approved **per admin-managed profile**: a step cannot redirect the bot token to a different homeserver. Only root HTTPS origins are allowed (no URL path, query, user information). Loopback/special endpoints and redirects are rejected. Supported TLS ports are 443, 8443, and 8448.

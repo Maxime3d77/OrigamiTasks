@@ -1,5 +1,13 @@
 # Historique des versions
 
+## 0.3.48-rc1 — Matrix entièrement administrable depuis le coffre
+
+- L'URL HTTPS du homeserver Matrix et son jeton sont enregistrés directement dans **Coffre-fort → Matrix** ; l'enregistrement administrateur autorise cette destination pour le test et les workflows.
+- Suppression du prérequis `MATRIX_ALLOWED_HOSTS` dans le `.env` ; aucune modification de configuration serveur ni redémarrage après ajout d'une connexion.
+- Validation stricte HTTPS, interdiction des URL de destination différentes du coffre, ports limités et refus des adresses locales/spéciales.
+- Tests whoami, appartenance et envoi de message conservés ; tests de sécurité et d'intégration ajoutés.
+
+
 ## 0.3.47-rc1 — Dépendances entre workflows
 
 - Déclenchement après la réussite ou l’échec d'un autre workflow depuis l'éditeur de planification.
