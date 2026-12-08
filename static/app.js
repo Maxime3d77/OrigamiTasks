@@ -1085,7 +1085,7 @@ function credentialTestFields(entry){
   return '<p>Vérifier la connexion SMTP, TLS et l’authentification. Pour tester également la réception, envoyer un vrai message à une adresse choisie.</p>'
    +testOptionCheck('send_email','Envoyer un e-mail de test réel','Un message sera envoyé uniquement après avoir lancé le diagnostic.')
    +testAdvancedFields('send_email',
-     '<div class="form-grid">'+testOptionInput('recipient','Adresse e-mail destinataire','prenom@exemple.fr','','email')
+     '<div class="form-grid">'+testOptionInput('recipient','Adresse e-mail destinataire','user@example.org','','email')
      +testOptionInput('subject','Objet du message','','[OrigamiTasks] Test SMTP')+'</div>'
      +'<label class="field"><span>Corps du message (facultatif)</span><textarea name="message" rows="3" maxlength="1500" placeholder="Ceci est un test de réception du serveur SMTP."></textarea></label>'
      +'<div class="notice">Le serveur SMTP peut accepter le message sans qu’il soit encore arrivé dans la boîte. Vérifier la réception et les spams à l’aide de la référence renvoyée. Un seul destinataire par test, délai de 30 secondes entre deux envois.</div>'
