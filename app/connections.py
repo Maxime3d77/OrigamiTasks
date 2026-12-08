@@ -101,6 +101,16 @@ def normalize(kind, updates, previous=None, *, is_new=False):
         for key in ('base_url', 'homeserver', 'url'):
             if values.get(key) and not str(values[key]).startswith('https://'):
                 raise ConnectionError('Une URL HTTPS est obligatoire')
+    if kind == 'matrix':
+        # The admin-approved vault profile is the Matrix destination policy.
+        # Validate its exact HTTPS origin at creation AND on every edit.
+        if not values.get('homeserver'):
+            raise ConnectionError('URL HTTPS du homeserver Matrix obligatoire')
+        from . import integrations
+        try:
+            values['homeserver'] = integrations.matrix_origin(values['homeserver'])
+        except integrations.IntegrationError as exc:
+            raise ConnectionError('Homeserver Matrix non autorisé : '+str(exc)) from None
     if not values or (is_new and kind == 'generic' and not any(values.get(k) for k in COMMON)):
         raise ConnectionError('Au moins un paramètre doit être renseigné')
     if len(str(values)) > 30000:
