@@ -153,6 +153,7 @@ def create_session(user):
         con.execute('DELETE FROM sessions WHERE expires_at<?', (db.now(),))
         con.execute('INSERT INTO sessions (sid_hash,user_id,csrf_hash,expires_at) VALUES (?,?,?,?)',
                     (sha(sid), user['id'], sha(csrf), expire))
+        con.execute('UPDATE users SET last_login_at=? WHERE id=?',(db.now(),user['id']))
     return sid, csrf
 
 

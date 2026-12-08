@@ -231,6 +231,7 @@ def initialize():
             ("runs", "source_run_id", "INTEGER REFERENCES runs(id)"),
             ("runs", "archived_at", "TEXT"),
             ("users", "enabled", "INTEGER NOT NULL DEFAULT 1"),
+            ("users", "last_login_at", "TEXT"),
             ("datacenters", "kind", "TEXT NOT NULL DEFAULT 'cluster'"),
             ("datacenters", "ca_cert", "TEXT NOT NULL DEFAULT ''"),
             ("datacenters", "skip_tls_verification", "INTEGER NOT NULL DEFAULT 0"),
@@ -249,6 +250,13 @@ def initialize():
             existing = {row["name"] for row in con.execute("PRAGMA table_info("+table+")")}
             if column not in existing:
                 con.execute("ALTER TABLE "+table+" ADD COLUMN "+column+" "+definition)
+        # Recover historical successful sign-ins, never failed attempts or activity.
+        con.execute("CREATE INDEX IF NOT EXISTS idx_audit_login_actor ON audit(actor,created_at) WHERE action='auth.login' AND target='login'")
+        con.execute("""UPDATE users SET last_login_at=(
+            SELECT MAX(a.created_at) FROM audit a
+            WHERE a.actor=users.username AND a.action='auth.login'
+            AND a.target='login' AND a.created_at>=users.created_at)
+            WHERE last_login_at IS NULL""")
         # A parent run may trigger each child at most once across restarts.
         # Create this index AFTER upgrading pre-existing SQLite databases.
         con.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_runs_dependency_source "

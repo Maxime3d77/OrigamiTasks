@@ -1540,7 +1540,7 @@ def delete_credential(credential_id:int,request:Request):
 def list_users(request:Request):
     security.require(request,role='admin')
     with db.session() as con:
-        users=con.execute('SELECT id,username,display_name,source,role,groups_json,created_at,enabled FROM users ORDER BY username').fetchall()
+        users=con.execute('SELECT id,username,display_name,source,role,groups_json,created_at,enabled,last_login_at FROM users ORDER BY username').fetchall()
         return {'items':[local_accounts.present(con,x) for x in users]}
 
 

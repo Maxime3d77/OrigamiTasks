@@ -22,7 +22,7 @@ def effective_groups(con,user):
 
 
 def present(con,row):
-    item={k:row[k] for k in ('id','username','display_name','source','role','created_at','enabled')}
+    item={k:row[k] for k in ('id','username','display_name','source','role','created_at','enabled','last_login_at')}
     item['groups_json']=effective_groups(con,row)
     return item
 

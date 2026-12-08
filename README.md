@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/Maxime3d77/OrigamiTasks/actions/workflows/ci.yml/badge.svg)](https://github.com/Maxime3d77/OrigamiTasks/actions/workflows/ci.yml)
 
-**OrigamiTasks v0.3.67-rc1** est un ordonnanceur auto-hébergé de workflows Windows et Linux.
+**OrigamiTasks v0.3.68-rc1** est un ordonnanceur auto-hébergé de workflows Windows et Linux.
 Son périmètre : planification CRON, exécutions manuelles/webhook et dépendances entre workflows, tâches SSH/Windows,
 branches conditionnelles, agents, journal d'exécution, coffre de secrets, LDAP/AD,
 notifications, transformations JSON/CSV et intégrations API, notamment Proxmox VE.
@@ -54,3 +54,5 @@ Les compteurs de la vue d’ensemble ouvrent le journal filtré et comptent tout
 ### Comptes locaux et groupes locaux
 
 Administration → Utilisateurs & droits permet de créer des comptes indépendants du LDAP (mot de passe Argon2, rôle lecteur/opérateur/administrateur), de réinitialiser leur mot de passe ou de les désactiver sans effacer l’historique. Le dernier administrateur local actif est protégé. Les groupes locaux `local:nom` acceptent les comptes locaux et les identités LDAP déjà connues ; leur appartenance est évaluée à chaque requête. Ils sont proposés dans les sélecteurs de workflows et de formulaires. Leur nom technique est immuable ; les désactiver retire les droits associés sans supprimer les références. Le rôle LDAP reste géré dans l’annuaire. Réserver un identifiant local de secours distinct des logins LDAP.
+
+La colonne Dernière connexion indique la date et l’heure du dernier établissement réussi d’une session interactive locale ou LDAP, affichées dans le fuseau du navigateur. Les anciennes connexions sont récupérées depuis les événements `auth.login` conservés dans le journal d’audit. En l’absence d’historique, aucune date n’est inventée. Les tentatives refusées et les requêtes d’une session existante ne modifient pas cette date.
