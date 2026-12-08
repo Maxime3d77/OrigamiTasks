@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.48-rc1 — Matrix configured entirely in the Vault
+
+- Admin-created Matrix vault profiles now authorize their own HTTPS homeserver for diagnostics and workflow messages.
+- Removed `MATRIX_ALLOWED_HOSTS` from `.env` requirements; adding a connection needs no server restart.
+- Strict HTTPS validation, bound bot tokens to the saved origin, restricted ports and refusal of local/special addresses.
+- Existing whoami, room membership and explicit send tests preserved; security and regression coverage added.
+
+
 ## 0.3.47-rc1 — Workflow completion dependencies
 
 - A workflow can run after another workflow succeeds or fails, configured in the scheduler UI.
