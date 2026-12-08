@@ -346,3 +346,5 @@
 #portalEditor [data-portal-principals]{flex:1;min-width:0;flex-wrap:wrap;align-items:center}#portalPrincipalLayer .group-results{max-height:340px;overflow:auto}#portalPrincipalLayer .group-choice[aria-pressed=true]{border-color:var(--yellow)}#portalPrincipalLayer .portal-picker-actions{justify-content:flex-end;margin-top:16px}#portalPrincipalLayer [data-portal-principal-warning]:empty{display:none}
 
 .portal-search{margin-bottom:18px;gap:12px;flex-wrap:wrap}.portal-search input{flex:1;min-width:180px;max-width:480px}.portal-search select{width:auto;min-width:150px}.portal-search #portalFormCount{margin-left:auto}
+
+.stat-card.stat-link{display:block;width:100%;text-align:left;color:var(--text);font:inherit;cursor:pointer}.stat-link .value,.stat-link .sub{display:block}.stat-link:hover{border-color:var(--yellow)}.stat-link:focus-visible,.activity-link:focus-visible{outline:2px solid var(--yellow);outline-offset:3px}.activity-link{width:100%;background:none;border:0;color:inherit;font:inherit;cursor:pointer;text-align:left;padding:0}.activity-link:hover{color:var(--yellow)}

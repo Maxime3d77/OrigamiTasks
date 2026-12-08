@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from . import selfservice
+from . import selfservice, run_history
 from . import config, db, engine, scheduler, dependencies, security, integrations, agents, connections, ldap_settings, connection_tests, ssh_inventory, agent_deployments, host_keys, proxmox_cas, agent_uninstall, agent_modules, proxmox_fleet, agent_settings, agent_updates
 
 
@@ -1109,7 +1109,7 @@ async def webhook_trigger(job_id:int,request:Request):
 
 
 @app.get('/api/runs')
-def list_runs(request:Request, page:int=1, page_size:int=200, status:str='', trigger:str='', q:str='', sort:str='date_desc'):
+def list_runs(request:Request, page:int=1, page_size:int=200, status:str='', trigger:str='', q:str='', sort:str='date_desc', archive:str='current'):
     user=security.require(request)
     if page < 1 or page_size not in (15,50,100,200):
         raise HTTPException(422,'Pagination invalide')
@@ -1119,7 +1119,8 @@ def list_runs(request:Request, page:int=1, page_size:int=200, status:str='', tri
             'status':'status ASC, id DESC'}
     if sort not in orders or len(q)>200 or len(status)>40 or len(trigger)>40:
         raise HTTPException(422,'Filtre invalide')
-    where, params = [], []
+    try: where,params=run_history.filters(status,trigger,q,archive)
+    except ValueError as exc: raise HTTPException(422,str(exc)) from None
     with db.session() as con:
         if user['role']!='admin':
             allowed=[r['id'] for r in con.execute('SELECT id,acl_json FROM jobs')
@@ -1128,26 +1129,47 @@ def list_runs(request:Request, page:int=1, page_size:int=200, status:str='', tri
                 return {'items':[], 'total':0, 'page':1, 'page_size':page_size, 'pages':1}
             where.append('job_id IN ('+','.join('?' for _ in allowed)+')')
             params.extend(allowed)
-        for column, value in (('status',status),('trigger',trigger)):
-            if value:
-                where.append(column+' = ?')
-                params.append(value)
-        if q.strip():
-            where.append("instr(lower(coalesce(job_name,'') || ' ' || coalesce(requested_by,'') || ' #' || id),lower(?)) > 0")
-            params.append(q.strip())
         clause = ' WHERE '+' AND '.join(where) if where else ''
         total=con.execute('SELECT COUNT(*) FROM runs'+clause,params).fetchone()[0]
         pages=max(1,(total+page_size-1)//page_size)
         page=min(page,pages)
-        rows=con.execute('SELECT id,job_id,job_name,status,trigger,requested_by,queued_at,started_at,finished_at,error,notification_status,notification_error FROM runs'+clause+' ORDER BY '+orders[sort]+' LIMIT ? OFFSET ?',params+[page_size,(page-1)*page_size]).fetchall()
+        rows=con.execute('SELECT id,job_id,job_name,status,trigger,requested_by,queued_at,started_at,finished_at,error,notification_status,notification_error,archived_at FROM runs'+clause+' ORDER BY '+orders[sort]+' LIMIT ? OFFSET ?',params+[page_size,(page-1)*page_size]).fetchall()
     return {'items':[dict(r) for r in rows], 'total':total, 'page':page, 'page_size':page_size, 'pages':pages}
+
+
+@app.post('/api/admin/runs/archive')
+def archive_run_history(payload:dict[str,Any],request:Request):
+    user=security.require(request,role='admin',mutate=True)
+    try: action,where,params=run_history.cleanup_scope(payload)
+    except ValueError as exc: raise HTTPException(422,str(exc)) from None
+    preview=payload.get('preview',False)
+    if type(preview) is not bool: raise HTTPException(422,'Aperçu invalide')
+    with db.session() as con:
+        con.execute('BEGIN IMMEDIATE')
+        if preview:
+            max_id=con.execute('SELECT COALESCE(MAX(id),0) FROM runs').fetchone()[0]
+        else:
+            max_id=payload.get('max_id')
+            expected=payload.get('expected_count')
+            if type(max_id) is not int or max_id<0 or type(expected) is not int or expected<0:
+                raise HTTPException(422,'Effectuer un aperçu avant confirmation')
+        where.append('id <= ?');params.append(max_id)
+        clause=' WHERE '+' AND '.join(where)
+        count=con.execute('SELECT COUNT(*) FROM runs'+clause,params).fetchone()[0]
+        if preview: return {'count':count,'max_id':max_id}
+        if count!=expected: raise HTTPException(409,'L’historique a changé : refaire un aperçu')
+        stamp=db.now()
+        changed=con.execute('UPDATE runs SET archived_at=?'+clause,[stamp if action=='archive' else None]+params).rowcount
+        con.execute('INSERT INTO audit (actor,action,target,detail,created_at) VALUES (?,?,?,?,?)',
+                    (user['username'],'runs.'+action,'history',str(changed)+' exécution(s)',stamp))
+    return {'count':changed}
 
 
 @app.get('/api/runs/{run_id}')
 def read_run(run_id:int,request:Request, preview:bool=False):
     user=security.require(request)
     with db.session() as con:
-        run=con.execute('SELECT id,job_id,job_name,status,trigger,requested_by,queued_at,started_at,finished_at,error,notification_status,notification_error FROM runs WHERE id=?',(run_id,)).fetchone()
+        run=con.execute('SELECT id,job_id,job_name,status,trigger,requested_by,queued_at,started_at,finished_at,error,notification_status,notification_error,archived_at FROM runs WHERE id=?',(run_id,)).fetchone()
         if not run: raise HTTPException(404,'Exécution introuvable')
         job=con.execute('SELECT id,acl_json FROM jobs WHERE id=?',(run['job_id'],)).fetchone()
         if user['role']!='admin' and not selfservice.can_view_log(con,run_id,user) and (not job or not security.can_job(user,db.obj(job,'acl_json'),'view')):
@@ -1225,12 +1247,19 @@ def summary(request:Request):
     with db.session() as con:
         jobs=[db.obj(x,'acl_json') for x in con.execute('SELECT id,acl_json,enabled FROM jobs')]
         visible={x['id'] for x in jobs if security.can_job(user,x,'view')}
-        r=con.execute('SELECT job_id,status FROM runs ORDER BY id DESC LIMIT 500').fetchall()
-    records=[x for x in r if x['job_id'] in visible]
+        where=['archived_at IS NULL'];params=[]
+        if user['role']!='admin':
+            if visible:
+                where.append('job_id IN ('+','.join('?' for _ in visible)+')')
+                params.extend(sorted(visible))
+            else:
+                where.append('0')
+        counts={r['status']:r['n'] for r in con.execute('SELECT status,COUNT(*) n FROM runs WHERE '+' AND '.join(where)+' GROUP BY status',params)}
     return {'jobs':len(visible),'enabled':sum(1 for j in jobs if j['id'] in visible and j['enabled']),
-            'running':sum(x['status'] in ('running','queued') for x in records),
-            'success':sum(x['status']=='success' for x in records[:100]),
-            'failed':sum(x['status'] in ('failed','interrupted') for x in records[:100])}
+            'running':sum(counts.get(k,0) for k in run_history.GROUPS['active']),
+            'success':counts.get('success',0),
+            'failed':sum(counts.get(k,0) for k in run_history.GROUPS['errors']),
+            'total':sum(counts.values()),'cancelled':counts.get('cancelled',0)}
 
 
 

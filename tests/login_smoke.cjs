@@ -212,5 +212,11 @@ async function runScenario(response,hash=''){
   assert.deepEqual(Array.from(portalCtx.filterPortalForms(formItems,'',true,'À revalider'),x=>x.id),[3]);
   assert.deepEqual(Array.from(portalCtx.filterPortalForms(formItems,'example job',true,'',[{id:13,name:'Example job'}]),x=>x.id),[2]);
   assert.equal(portalCtx.filterPortalForms(formItems,'nothing').length,0);
+
+  const statStart=source.indexOf('function runStat('),statEnd=source.indexOf('function dashboardTasks()',statStart);
+  const statCtx={e:String};vm.createContext(statCtx);vm.runInContext(source.slice(statStart,statEnd),statCtx);
+  assert(statCtx.runStat('Errors',3,'History','!', 'errors').includes('data-action="run-stat" data-value="errors"'));
+  assert(source.includes("archive:'current',sort:'date_desc',page:1"));
+  assert(source.includes('data-action="run-archive"'));
   console.log('login smoke: secure POST, no GET leakage, success and error paths OK');
 })().catch(ex=>{console.error(ex);process.exitCode=1});

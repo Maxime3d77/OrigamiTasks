@@ -124,7 +124,8 @@ CREATE TABLE IF NOT EXISTS runs (
  notification_error TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'queued',
  trigger TEXT NOT NULL, requested_by TEXT NOT NULL, queued_at TEXT NOT NULL,
  started_at TEXT, finished_at TEXT, error TEXT NOT NULL DEFAULT '',
- source_run_id INTEGER REFERENCES runs(id)
+ source_run_id INTEGER REFERENCES runs(id),
+ archived_at TEXT
 );
 CREATE TABLE IF NOT EXISTS portal_forms (
  id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
@@ -217,6 +218,7 @@ def initialize():
             ("runs", "notification_status", "TEXT NOT NULL DEFAULT ''"),
             ("runs", "notification_error", "TEXT NOT NULL DEFAULT ''"),
             ("runs", "source_run_id", "INTEGER REFERENCES runs(id)"),
+            ("runs", "archived_at", "TEXT"),
             ("datacenters", "kind", "TEXT NOT NULL DEFAULT 'cluster'"),
             ("datacenters", "ca_cert", "TEXT NOT NULL DEFAULT ''"),
             ("datacenters", "skip_tls_verification", "INTEGER NOT NULL DEFAULT 0"),
@@ -239,6 +241,7 @@ def initialize():
         # Create this index AFTER upgrading pre-existing SQLite databases.
         con.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_runs_dependency_source "
                     "ON runs(job_id,source_run_id) WHERE source_run_id IS NOT NULL")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_runs_archive_status ON runs(archived_at,status,id)")
         con.execute("INSERT OR IGNORE INTO workflow_folders (path,created_at) VALUES ('Général',?)", (now(),))
         # Never silently replay a claimed remote action after a server restart.
         con.execute("UPDATE agent_tasks SET status='interrupted', lease_hash=NULL WHERE status IN ('queued','claimed')")

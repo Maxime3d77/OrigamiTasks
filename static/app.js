@@ -28,13 +28,16 @@ function dashboard(){
  return title('Vue d’ensemble','Workflows, agents et état des clusters dans un centre de supervision unique.','<button class="btn tiny" data-action="refresh">↻ Actualiser</button>')
   +tabs+'<div role="tabpanel" class="overview-panel">'+page+'</div>';
 }
+function runStat(label,value,sub,icon,status){
+ return '<button type="button" class="stat-card stat-link" data-action="run-stat" data-value="'+status+'"><span class="label">'+e(label)+'</span><span class="stat-icon">'+icon+'</span><span class="value">'+value+'</span><span class="sub">'+e(sub)+' · Voir ↗</span></button>';
+}
 function dashboardTasks(){
  const s=state.summary;
  return '<div class="stats-grid">'
   +'<div class="stat-card featured"><span class="label">Workflows disponibles</span><span class="stat-icon">◈</span><div class="value">'+(s.jobs||0)+'</div><div class="sub">'+(s.enabled||0)+' actifs</div></div>'
-  +'<div class="stat-card"><span class="label">Exécutions réussies</span><span class="stat-icon">✓</span><div class="value">'+(s.success||0)+'</div><div class="sub">sur les 100 dernières</div></div>'
-  +'<div class="stat-card"><span class="label">Exécutions échouées</span><span class="stat-icon">⚑</span><div class="value">'+(s.failed||0)+'</div><div class="sub">à examiner</div></div>'
-  +'<div class="stat-card"><span class="label">En cours / en attente</span><span class="stat-icon">◴</span><div class="value">'+(s.running||0)+'</div><div class="sub">exécutions actives</div></div></div>'
+  +runStat('Exécutions réussies',s.success||0,'Historique courant','✓','success')
+  +runStat('Exécutions échouées',s.failed||0,'Échecs et interruptions','⚑','errors')
+  +runStat('En cours / en attente',s.running||0,'Exécutions actives','◴','active')+'</div>'
   +'<div class="section-grid"><section><div class="panel"><div class="panel-title"><h2>Dernières exécutions</h2>'
   +'<button class="text-btn" data-action="page" data-page="runs">Voir tout ↗</button></div>'
   +runsTable(state.runs.slice(0,7))+'</div>'
@@ -42,7 +45,7 @@ function dashboardTasks(){
   +'<button class="text-btn" data-action="page" data-page="jobs">Explorer ↗</button></div>'
   +jobsTable(state.jobs.slice(0,5))+'</div></section><section>'
   +'<div class="panel"><div class="panel-title"><h2>Répartition des exécutions</h2>'
-  +'<span class="hint">100 dernières</span></div>'+activityBars()+'</div>'
+  +'<span class="hint">Historique non archivé</span></div>'+activityBars()+'</div>'
   +'<div class="panel"><div class="panel-title"><h2>Actions rapides</h2></div><div class="quick-grid">'
   +'<button class="quick-card" data-action="create"><span>⤳</span><b>Créer un workflow</b><small>Visuel et conditionnel</small></button>'
   +'<button class="quick-card" data-action="page" data-page="runs"><span>◷</span><b>Consulter les logs</b><small>Dernières exécutions</small></button>'
@@ -84,10 +87,17 @@ function dashboardProxmox(){
     +'<button class="btn primary" data-action="page" data-page="datacenters">Gérer les connexions Proxmox</button></div>'
     +'<div class="workflow-grid overview-dc-grid">'+(items||'<p class="hint">Aucune connexion Proxmox enregistrée.</p>')+'</div></div>';
 }
-function activityBars(){const count=state.runs.slice(0,100).length,total=count||1,success=state.runs.slice(0,100).filter(r=>r.status==='success').length,fail=state.runs.slice(0,100).filter(r=>['failed','interrupted'].includes(r.status)).length;return [['Exécutions réussies',success],['Erreurs',fail],['Autres',count-success-fail]].map(([name,n])=>`<div class="activity-line"><span>${name}</span><b>${Math.round(n/total*100)}%</b></div><div class="bar-track"><span style="width:${Math.round(n/total*100)}%"></span></div>`).join('')+`<p class="hint" style="margin-top:18px">Historique conservé en base, traçabilité de chaque étape.</p>`}
+function activityBars(){
+ const s=state.summary,total=s.total||1,success=s.success||0,fail=s.failed||0;
+ return [['Exécutions réussies',success,'success'],['Erreurs',fail,'errors'],['Autres',(s.total||0)-success-fail,'']].map(([name,n,status])=>{
+  const percent=Math.round(n/total*100);
+  const line='<span>'+name+'</span><b>'+percent+'%</b>';
+  return (status?'<button type="button" class="activity-line activity-link" data-action="run-stat" data-value="'+status+'">'+line+'</button>':'<div class="activity-line">'+line+'</div>')+'<div class="bar-track"><span style="width:'+percent+'%"></span></div>';
+ }).join('')+'<p class="hint" style="margin-top:18px">Les exécutions archivées restent consultables dans le journal.</p>';
+}
 function canCancelRun(r){return ['queued','running'].includes(r.status)&&(roleAdmin()||r.portal_owned||state.jobs.some(j=>j.id===r.job_id&&j.permissions.run));}
 function cancelRunButton(r,compact=true){return canCancelRun(r)?'<button type="button" class="btn danger'+(compact?' tiny':'')+'" data-action="run-cancel" data-id="'+r.id+'">■ Arrêter</button>':'';}
-function runsTable(items){if(!items.length)return empty('Aucune exécution pour le moment','Un workflow lancé apparaîtra ici.');return `<div class="table-wrap"><table><thead><tr><th>Workflow</th><th>État</th><th>Déclencheur</th><th>Date</th><th></th></tr></thead><tbody>${items.map(r=>`<tr><td><div class="name-cell">${e(r.job_name)}</div><span class="muted tinytext">#${r.id}</span></td><td>${labelStatus(r.status)}</td><td class="muted">${e(r.trigger)}</td><td class="muted">${dt(r.queued_at)}</td><td><button class="text-btn" data-action="run-detail" data-id="${r.id}">Détails ↗</button> ${cancelRunButton(r)}</td></tr>`).join('')}</tbody></table></div>`}
+function runsTable(items){if(!items.length)return empty('Aucune exécution pour le moment','Un workflow lancé apparaîtra ici.');return `<div class="table-wrap"><table><thead><tr><th>Workflow</th><th>État</th><th>Déclencheur</th><th>Date</th><th></th></tr></thead><tbody>${items.map(r=>`<tr><td><div class="name-cell">${e(r.job_name)}</div><span class="muted tinytext">#${r.id}${r.archived_at?' · Archivée':''}</span></td><td>${labelStatus(r.status)}</td><td class="muted">${e(r.trigger)}</td><td class="muted">${dt(r.queued_at)}</td><td><button class="text-btn" data-action="run-detail" data-id="${r.id}">Détails ↗</button> ${cancelRunButton(r)}</td></tr>`).join('')}</tbody></table></div>`}
 function jobsTable(items){if(!items.length)return empty('Pas encore de workflow','Créez votre première automatisation.');return `<div class="table-wrap"><table><thead><tr><th>Nom</th><th>Dossier</th><th>Étapes</th><th>Planification</th><th></th></tr></thead><tbody>${items.map(j=>`<tr><td class="name-cell">${e(j.name)}</td><td class="muted">${e(j.folder)}</td><td>${j.steps_json.length} étapes</td><td class="muted">${e(j.schedule_json.mode==='dependency'?'Dépendance : #'+j.schedule_json.source_job_id+' ('+(j.schedule_json.on_status==='failed'?'échec':'réussite')+')':(j.schedule_json.cron||'Manuel'))}</td><td><button class="text-btn" data-action="edit" data-id="${j.id}">Ouvrir ↗</button></td></tr>`).join('')}</tbody></table></div>`}
 const empty=(name,text)=>`<div class="empty-state"><div class="empty-icon">⌁</div><h3>${name}</h3><p>${text}</p></div>`;
 function jobs(){
@@ -113,7 +123,7 @@ function jobs(){
   +'</div><div class="tool-row"><span class="hint">'+items.length+' workflow(s)</span></div><div class="workflow-grid">'
   +(cards||empty('Aucun workflow','Sélectionnez un autre dossier ou créez votre première automatisation.'))+'</div></section></div>';
 }
-const runFilters={q:'',status:'',trigger:'',sort:'date_desc',page:1,page_size:15};
+const runFilters={q:'',status:'',trigger:'',sort:'date_desc',archive:'current',page:1,page_size:15};
 let runPage={items:[],total:0,page:1,pages:1}, runRequest=0;
 function runPreferencesKey(){return 'origami-run-size-'+(state.user?.username||state.user?.id||'default')}
 async function loadRunPage(){
@@ -126,15 +136,16 @@ async function loadRunPage(){
 }
 function runs(){
  const f=runFilters,p=runPage;
- const statuses=[['','Tous'],['success','Réussi'],['failed','Échec'],['running','En cours'],['queued','En attente'],['interrupted','Interrompu'],['cancelling','Arrêt demandé'],['cancelled','Annulé']];
+ const statuses=[['','Tous'],['success','Réussi'],['errors','Erreurs (échecs et interruptions)'],['active','Toutes les exécutions actives'],['failed','Échec'],['running','En cours'],['queued','En attente'],['interrupted','Interrompu'],['cancelling','Arrêt demandé'],['cancelled','Annulé']];
  const triggers=[['','Tous'],...Array.from(new Set(state.runs.map(r=>r.trigger).concat(f.trigger||[]))).filter(Boolean).map(t=>[t,t])];
  return title('Journal d’exécution','Chaque événement, chaque branche et chaque sortie de script.')
  +'<div class="panel"><div class="panel-title"><h2>Historique ('+p.total+')</h2><button class="btn tiny" data-action="refresh">↻ Actualiser</button></div>'
  +'<div class="form-grid">'+field('Rechercher (workflow, utilisateur, #ID)','run_q',f.q)
  +selectField('État','run_status',statuses,f.status)+selectField('Déclencheur','run_trigger',triggers,f.trigger)
+ +selectField('Historique','run_archive',[['current','Non archivées'],['archived','Archivées'],['all','Toutes']],f.archive)
  +selectField('Trier par','run_sort',[['date_desc','Plus récentes'],['date_asc','Plus anciennes'],['name_asc','Workflow A–Z'],['name_desc','Workflow Z–A'],['status','État']],f.sort)
  +selectField('Exécutions par page','run_page_size',[15,50,100,200].map(n=>[String(n),String(n)]),String(f.page_size))+'</div>'
- +'<div class="tool-row"><button class="btn primary tiny" data-action="run-filter">Appliquer les filtres</button><button class="btn tiny" data-action="run-reset">Réinitialiser</button></div>'
+ +'<div class="tool-row"><button class="btn primary tiny" data-action="run-filter">Appliquer les filtres</button><button class="btn tiny" data-action="run-reset">Réinitialiser</button>'+(roleAdmin()?'<button class="btn tiny" data-action="run-archive">Nettoyer / archiver</button><button class="btn tiny" data-action="run-restore">Restaurer les archives</button>':'')+'</div>'
  +runsTable(p.items)+'<div class="tool-row"><button class="btn tiny" data-action="run-prev" '+(p.page<=1?'disabled':'')+'>← Précédent</button><span class="hint">Page '+p.page+' / '+p.pages+' · '+p.total+' résultat(s)</span><button class="btn tiny" data-action="run-next" '+(p.page>=p.pages?'disabled':'')+'>Suivant →</button></div></div>';
 }
 
@@ -2093,9 +2104,31 @@ async function handleClick(ev){const b=ev.target.closest('[data-action], [data-p
   renderEditor();
   toast('Étape liée à la branche d’échec');return
  }
- if(a==='add-success-step'){captureEditor();const arr=state.editor.steps_json,step=arr[state.selectedStep],next=addStep();next.name='Si réussite · '+step.name.slice(0,35);next.on_success=step.on_success||arr.slice(state.selectedStep+1).find(x=>!arr.some(y=>y.on_failure===x.id))?.id||'END';step.on_success=next.id;arr.push(next);state.selectedStep=arr.length-1;renderEditor();return}if(a==='add-step'){captureEditor();state.editor.steps_json.push(addStep());state.selectedStep=state.editor.steps_json.length-1;renderEditor();return}if(a==='step-up'||a==='step-down'){captureEditor();const arr=state.editor.steps_json,i=state.selectedStep,j=i+(a==='step-up'?-1:1);if(j>=0&&j<arr.length){[arr[i],arr[j]]=[arr[j],arr[i]];state.selectedStep=j}renderEditor();return}if(a==='delete-step'){captureEditor();if(state.editor.steps_json.length<=1)return toast('Un workflow doit conserver une étape dans cet éditeur',false);const removed=state.editor.steps_json.splice(state.selectedStep,1)[0];state.editor.steps_json.forEach(x=>{for(const edge of ['on_success','on_failure'])if(x[edge]===removed.id)x[edge]=''});state.selectedStep=Math.min(state.selectedStep,state.editor.steps_json.length-1);renderEditor();return}if(a==='delete-job'){if(!confirm('Supprimer définitivement ce workflow ? Son historique sera conservé.'))return;await api('/jobs/'+id,'DELETE');closeModal();toast('Workflow supprimé');await refresh();showPage('jobs');return}if(a==='delete-credential'){if(!confirm('Supprimer ce secret ? Les workflows qui l’utilisent ne pourront plus s’authentifier.'))return;await api('/credentials/'+id,'DELETE');toast('Secret supprimé');await refresh();return}if(a==='run-filter'||a==='run-reset'){
- if(a==='run-reset'){Object.assign(runFilters,{q:'',status:'',trigger:'',sort:'date_desc',page:1})}
- else{for(const key of ['q','status','trigger','sort','page_size']){const el=document.querySelector('[name="run_'+key+'"]');if(el)runFilters[key]=key==='page_size'?Number(el.value):el.value}runFilters.page=1;localStorage.setItem(runPreferencesKey(),String(runFilters.page_size))}
+ if(a==='add-success-step'){captureEditor();const arr=state.editor.steps_json,step=arr[state.selectedStep],next=addStep();next.name='Si réussite · '+step.name.slice(0,35);next.on_success=step.on_success||arr.slice(state.selectedStep+1).find(x=>!arr.some(y=>y.on_failure===x.id))?.id||'END';step.on_success=next.id;arr.push(next);state.selectedStep=arr.length-1;renderEditor();return}if(a==='add-step'){captureEditor();state.editor.steps_json.push(addStep());state.selectedStep=state.editor.steps_json.length-1;renderEditor();return}if(a==='step-up'||a==='step-down'){captureEditor();const arr=state.editor.steps_json,i=state.selectedStep,j=i+(a==='step-up'?-1:1);if(j>=0&&j<arr.length){[arr[i],arr[j]]=[arr[j],arr[i]];state.selectedStep=j}renderEditor();return}if(a==='delete-step'){captureEditor();if(state.editor.steps_json.length<=1)return toast('Un workflow doit conserver une étape dans cet éditeur',false);const removed=state.editor.steps_json.splice(state.selectedStep,1)[0];state.editor.steps_json.forEach(x=>{for(const edge of ['on_success','on_failure'])if(x[edge]===removed.id)x[edge]=''});state.selectedStep=Math.min(state.selectedStep,state.editor.steps_json.length-1);renderEditor();return}if(a==='delete-job'){if(!confirm('Supprimer définitivement ce workflow ? Son historique sera conservé.'))return;await api('/jobs/'+id,'DELETE');closeModal();toast('Workflow supprimé');await refresh();showPage('jobs');return}if(a==='delete-credential'){if(!confirm('Supprimer ce secret ? Les workflows qui l’utilisent ne pourront plus s’authentifier.'))return;await api('/credentials/'+id,'DELETE');toast('Secret supprimé');await refresh();return}if(a==='run-stat'){
+ Object.assign(runFilters,{q:'',status:b.dataset.value||'',trigger:'',archive:'current',sort:'date_desc',page:1});
+ showPage('runs');return;
+ }
+ if(a==='run-archive'||a==='run-restore'){
+  if(!roleAdmin())return;
+  const action=a==='run-archive'?'archive':'restore';
+  const scope={action,status:runFilters.status,trigger:runFilters.trigger,q:runFilters.q};
+  if(['active','queued','running','cancelling'].includes(scope.status))return toast('Choisir un filtre d’exécutions terminées ou Tous',false);
+  b.disabled=true;
+  try{
+   const preview=await api('/admin/runs/archive','POST',{...scope,preview:true});
+   if(!preview.count)return toast('Aucune exécution terminée correspondante');
+   const label=action==='archive'?'Archiver':'Restaurer';
+   if(!confirm(label+' '+preview.count+' exécution(s) terminée(s) correspondant aux filtres appliqués, sur toutes les pages ? Les logs et workflows sont conservés.'))return;
+   const result=await api('/admin/runs/archive','POST',{...scope,max_id:preview.max_id,expected_count:preview.count});
+   toast(result.count+' exécution(s) '+(action==='archive'?'archivée(s)':'restaurée(s)'));
+   runFilters.archive=action==='archive'?'current':'archived';runFilters.page=1;
+   await refresh();
+  }finally{b.disabled=false;}
+  return;
+ }
+ if(a==='run-filter'||a==='run-reset'){
+ if(a==='run-reset'){Object.assign(runFilters,{q:'',status:'',trigger:'',sort:'date_desc',archive:'current',page:1})}
+ else{for(const key of ['q','status','trigger','sort','archive','page_size']){const el=document.querySelector('[name="run_'+key+'"]');if(el)runFilters[key]=key==='page_size'?Number(el.value):el.value}runFilters.page=1;localStorage.setItem(runPreferencesKey(),String(runFilters.page_size))}
  await loadRunPage();return
  }if(a==='run-prev'||a==='run-next'){runFilters.page=Math.max(1,Math.min(runPage.pages,runPage.page+(a==='run-next'?1:-1)));await loadRunPage();return}if(a==='refresh'){await refresh();return}if(a==='update-request'){
   if(b.dataset.value==='apply'&&!confirm('Installer le dernier commit de la branche Git AUTORISÉE puis redémarrer les services ? Une sauvegarde SQLite est créée mais toutes les migrations ne sont pas nécessairement réversibles.'))return;

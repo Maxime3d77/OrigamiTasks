@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/Maxime3d77/OrigamiTasks/actions/workflows/ci.yml/badge.svg)](https://github.com/Maxime3d77/OrigamiTasks/actions/workflows/ci.yml)
 
-**OrigamiTasks v0.3.65-rc1** est un ordonnanceur auto-hébergé de workflows Windows et Linux.
+**OrigamiTasks v0.3.66-rc1** est un ordonnanceur auto-hébergé de workflows Windows et Linux.
 Son périmètre : planification CRON, exécutions manuelles/webhook et dépendances entre workflows, tâches SSH/Windows,
 branches conditionnelles, agents, journal d'exécution, coffre de secrets, LDAP/AD,
 notifications, transformations JSON/CSV et intégrations API, notamment Proxmox VE.
@@ -46,3 +46,7 @@ The bilingual site is built with [MkDocs](mkdocs.yml). This software is in
 pre-production; validate privileged workflow actions and backup the SQLite
 database and vault key before upgrades. Existing VM and storage assets are
 administered separately from this orchestrator.
+
+### Historique des exécutions
+
+Les compteurs de la vue d’ensemble ouvrent le journal filtré et comptent toutes les exécutions non archivées accessibles. Un administrateur peut archiver ou restaurer les exécutions terminées selon les filtres appliqués (toutes les pages), après aperçu et confirmation. Les archives restent consultables, avec leurs logs, liens et dépendances ; aucune suppression physique ni remise à zéro des identifiants. Les exécutions actives sont exclues de l’archivage. L’action est auditée.
