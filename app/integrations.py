@@ -175,7 +175,8 @@ def ansible_paths(opts):
 
 def ansible_command(opts):
     workdir, playbook, inventory, binary = ansible_paths(opts)
-    cmd=(['env','PYTHONUNBUFFERED=1','ANSIBLE_FORCE_COLOR=1','ANSIBLE_NOCOLOR=0'] if opts.get('_unbuffered') is True else [])+[binary,'-i',inventory,playbook]
+    env=['env','ANSIBLE_FORCE_COLOR=0','ANSIBLE_NOCOLOR=1'] if opts.get('_plain_list') is True else (['env','PYTHONUNBUFFERED=1','ANSIBLE_FORCE_COLOR=1','ANSIBLE_NOCOLOR=0'] if opts.get('_unbuffered') is True else [])
+    cmd=env+[binary,'-i',inventory,playbook]
     if opts.get('limit'):
         limit=str(opts['limit']).strip()
         if not limit or len(limit)>150 or any(c in limit for c in '\r\n\x00') or limit.startswith('-'):
@@ -215,6 +216,28 @@ safe = sorted(h for h in hosts if isinstance(h, str)
               and h.lower() not in ('all', 'ungrouped', 'localhost'))
 print('ORIGAMI_INVENTORY_HOSTS=' + json.dumps(safe, ensure_ascii=True))
 """
+
+
+def validate_single_playbook_host(output,target):
+    """Check all plays reported by ansible-playbook --list-hosts."""
+    lines=output.splitlines()
+    plays=sum(bool(re.match(r'^\s*play #\d+\b',line)) for line in lines)
+    sections=0
+    hosts=set()
+    for i,line in enumerate(lines):
+        match=re.fullmatch(r'\s*hosts \((\d+)\):\s*',line)
+        if not match:
+            continue
+        sections+=1
+        count=int(match.group(1))
+        if count>1 or i+count>=len(lines):
+            raise IntegrationError('La cible sélectionne plusieurs hôtes ou la réponse est incomplète')
+        for host in lines[i+1:i+1+count]:
+            if not host.startswith((' ','\t')) or host.strip()!=target:
+                raise IntegrationError('La cible ne correspond pas au nom individuel demandé')
+            hosts.add(host.strip())
+    if not plays or sections!=plays or hosts!={target}:
+        raise IntegrationError('Aucun hôte individuel correspondant dans les plays du playbook')
 
 
 def ansible_inventory_command(opts):

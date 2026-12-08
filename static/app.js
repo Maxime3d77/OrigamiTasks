@@ -219,8 +219,8 @@ function portalCapture(){
  for(const key of ['enabled','show_logs','require_reason'])draft[key]=!!root.querySelector('[name="'+key+'"]')?.checked;
  for(const key of ['users','groups'])draft[key]=v(key).split('\n').map(s=>s.trim()).filter(Boolean);
  draft.fields=$$('[data-portal-field]',root).map(el=>{
-  const val=k=>el.querySelector('[name="'+k+'"]').value;
-  return {key:val('key'),label:val('label'),step_id:val('step_id'),binding:val('binding'),choices:val('choices').split('\n').map(s=>s.trim()).filter(Boolean),default:val('default')};
+  const val=k=>el.querySelector('[name="'+k+'"]')?.value||'';
+  return {key:val('key'),label:val('label'),step_id:val('step_id'),binding:val('binding'),source:val('binding')==='ansible_limit'?(val('source')||'fixed'):'fixed',choices:val('choices').split('\n').map(s=>s.trim()).filter(Boolean),default:val('default')};
  });
 }
 function drawPortalEditor(){
@@ -228,14 +228,14 @@ function drawPortalEditor(){
  const input=(key,label,value)=>'<label class="field"><span>'+label+'</span><input name="'+key+'" value="'+e(value||'')+'"></label>';
  const area=(key,label,value)=>'<label class="field full"><span>'+label+'</span><textarea name="'+key+'" rows="3">'+e(value||'')+'</textarea></label>';
  const check=(key,label)=>'<label class="field checkbox"><input type="checkbox" name="'+key+'" '+(d[key]?'checked':'')+'><span>'+label+'</span></label>';
- const fieldRows=d.fields.map((f,i)=>'<div class="panel" data-portal-field><div class="panel-title"><b>Champ '+(i+1)+'</b><button type="button" class="btn tiny danger" data-action="portal-remove-field" data-index="'+i+'">Supprimer</button></div><div class="form-grid">'+input('key','Nom technique',f.key)+input('label','Libellé visible',f.label)+selectField('Étape cible','step_id',[['','Sélectionner'],...(job?.steps_json||[]).filter(s=>['ansible','ssh'].includes(s.type)).map(s=>[s.id,s.name])],f.step_id)+selectField('Liaison','binding',portalBindings,f.binding)+area('choices','Valeurs autorisées (une par ligne)',f.choices.join('\n'))+'<div class="field full"><button type="button" class="btn" data-action="portal-import-hosts">Importer les hôtes depuis Ansible</button><p class="hint">Pour une liaison Ansible : limite des hôtes, sélectionner l’étape cible puis importer les noms de l’inventaire. Vérifier la liste avant publication ; les autres liaisons restent manuelles.</p></div>'+input('default','Valeur par défaut (facultative)',f.default)+'</div><p class="hint">Modes : execute, check, syntax_check, list_hosts. Pour un service SSH, utiliser la commande exacte systemctl restart {{ var.nom }} (ou sudo -n), avec le même nom technique.</p></div>').join('');
+ const fieldRows=d.fields.map((f,i)=>'<div class="panel" data-portal-field><div class="panel-title"><b>Champ '+(i+1)+'</b><button type="button" class="btn tiny danger" data-action="portal-remove-field" data-index="'+i+'">Supprimer</button></div><div class="form-grid">'+input('key','Nom technique',f.key)+input('label','Libellé visible',f.label)+selectField('Étape cible','step_id',[['','Sélectionner'],...(job?.steps_json||[]).filter(s=>['ansible','ssh'].includes(s.type)).map(s=>[s.id,s.name])],f.step_id)+selectField('Liaison','binding',portalBindings,f.binding)+(f.binding==='ansible_limit'?selectField('Type de saisie','source',[['manual','Saisie manuelle du serveur'],['fixed','Liste fixe de serveurs']],f.source||'fixed'):'')+(f.binding==='ansible_limit'&&f.source==='manual'?'<p class="hint full">L’utilisateur saisit le nom exact d’un seul hôte Ansible. Aucun import nécessaire. Le playbook et l’inventaire du workflow sont conservés ; la cible est vérifiée avant le déploiement.</p>':area('choices','Valeurs autorisées (une par ligne)',f.choices.join('\n'))+(f.binding==='ansible_limit'?'<div class="field full"><button type="button" class="btn" data-action="portal-import-hosts">Importer les hôtes depuis Ansible</button></div>':''))+input('default','Valeur par défaut (facultative)',f.default)+'</div><p class="hint">Modes : execute, check, syntax_check, list_hosts. Pour un service SSH, utiliser la commande exacte systemctl restart {{ var.nom }} (ou sudo -n), avec le même nom technique.</p></div>').join('');
  modal(d.id?'Modifier le formulaire':'Nouveau formulaire','<div id="portalEditor" class="form-grid">'+input('name','Nom du formulaire',d.name)+selectField('Workflow associé','job_id',state.jobs.map(j=>[j.id,j.name]),d.job_id)+area('description','Description',d.description)+check('enabled','Publier le formulaire')+check('show_logs','Autoriser les demandeurs à lire leurs logs complets')+check('require_reason','Exiger un motif')+portalPrincipalField('users','Utilisateurs autorisés',d.users)+portalPrincipalField('groups','Groupes autorisés',d.groups)+'<div class="field full"><p class="hint">Les droits du portail sont indépendants des droits de modification du workflow. Toute modification des étapes nécessite une nouvelle validation du formulaire. Vérifiez les cibles Ansible et le contenu du workflow avant publication.</p>'+fieldRows+'<button class="btn" data-action="portal-add-field">＋ Ajouter un champ</button></div></div>','<button class="btn" data-action="modal-close">Annuler</button><button class="btn primary" data-action="portal-save">Enregistrer et valider</button>',true);
 }
 function openPortalForm(id){
  const f=(state.portalForms||[]).find(x=>x.id===id);if(!f)return;
  state.portalLaunch=f;
  const labels={execute:'Exécution réelle',check:'Simulation',syntax_check:'Vérification de syntaxe',list_hosts:'Liste des hôtes'};
- modal(e(f.name),'<div id="portalLaunch"><p>'+e(f.description)+'</p>'+f.fields.map(field=>selectField(e(field.label),'portal_'+field.key,[['','— Sélectionner —'],...field.choices.map(v=>[v,field.binding==='ansible_mode'?labels[v]||v:v])],field.default)).join('')+'<label class="field"><span>Motif '+(f.require_reason?'(obligatoire)':'(facultatif)')+'</span><textarea name="portal_reason" maxlength="500" rows="3"></textarea></label><p class="hint">Le workflow sera exécuté avec les valeurs choisies. Les modifications réelles ne sont pas annulables.</p></div>','<button class="btn" data-action="modal-close">Annuler</button><button class="btn primary" data-action="portal-submit">Lancer</button>',true);
+ modal(e(f.name),'<div id="portalLaunch"><p>'+e(f.description)+'</p>'+f.fields.map(field=>field.source==='manual'?'<label class="field"><span>'+e(field.label)+' *</span><input name="portal_'+e(field.key)+'" value="'+e(field.default||'')+'" placeholder="Nom exact du serveur dans l’inventaire Ansible" maxlength="150" autocomplete="off" required><small class="hint">Un seul hôte, sans -l ni expression de groupe.</small></label>':selectField(e(field.label),'portal_'+field.key,[['','— Sélectionner —'],...field.choices.map(v=>[v,field.binding==='ansible_mode'?labels[v]||v:v])],field.default)).join('')+'<label class="field"><span>Motif '+(f.require_reason?'(obligatoire)':'(facultatif)')+'</span><textarea name="portal_reason" maxlength="500" rows="3"></textarea></label><p class="hint">Le workflow sera exécuté avec les valeurs choisies. Les modifications réelles ne sont pas annulables.</p></div>','<button class="btn" data-action="modal-close">Annuler</button><button class="btn primary" data-action="portal-submit">Lancer</button>',true);
 }
 async function portalAction(a,b,id){
  if(a==='portal-import-hosts'){
@@ -272,13 +272,13 @@ async function portalAction(a,b,id){
  }
  if(a==='portal-create'||a==='portal-edit'){portalEditor(a==='portal-edit'?id:null);return;}
  if(a==='portal-open'){openPortalForm(id);return;}
- if(a==='portal-add-field'||a==='portal-remove-field'){portalCapture();if(a==='portal-add-field')state.portalDraft.fields.push({key:'',label:'',step_id:'',binding:'ansible_limit',choices:[],default:''});else state.portalDraft.fields.splice(Number(b.dataset.index),1);drawPortalEditor();return;}
+ if(a==='portal-add-field'||a==='portal-remove-field'){portalCapture();if(a==='portal-add-field')state.portalDraft.fields.push({key:'',label:'',step_id:'',binding:'ansible_limit',source:'manual',choices:[],default:''});else state.portalDraft.fields.splice(Number(b.dataset.index),1);drawPortalEditor();return;}
  if(a==='portal-save'){portalCapture();const {id,stale,...data}=state.portalDraft;b.disabled=true;try{await api('/admin/portal/forms'+(id?'/'+id:''),id?'PUT':'POST',data);closeModal();await hydratePortal('portal-admin');toast('Formulaire enregistré');}finally{b.disabled=false;}return;}
  if(a==='portal-delete'){if(!confirm('Retirer ce formulaire ?'))return;await api('/admin/portal/forms/'+id,'DELETE');await hydratePortal('portal-admin');return;}
  if(a==='portal-stop'){if(!confirm('Demander l’arrêt de cette exécution ?'))return;await api('/runs/'+id+'/cancel','POST');await hydratePortal('portal');return;}
  if(a==='portal-submit'){
   const f=state.portalLaunch,root=$('#portalLaunch');if(!f||!root)return;
-  const inputs=Object.fromEntries(f.fields.map(field=>[field.key,root.querySelector('[name="portal_'+field.key+'"]').value]));
+  const inputs=Object.fromEntries(f.fields.map(field=>[field.key,root.querySelector('[name="portal_'+field.key+'"]').value.trim()]));
   if(Object.values(inputs).some(v=>!v))return toast('Renseignez tous les champs',false);
   if(!confirm('Lancer cette opération avec les paramètres sélectionnés ?'))return;
   b.disabled=true;
@@ -2362,6 +2362,14 @@ try{initTheme();decorateSidebar()}catch(ex){console.error('OrigamiTasks initiali
  if(ev.target.id==='proxmoxResourceSearch'&&state.proxmoxDiscovery){state.proxmoxDiscovery.query=ev.target.value;state.proxmoxDiscovery.page=0;renderProxmoxDiscoveryResults();}
  if(ev.target.id==='proxmoxDcSearch'){const q=ev.target.value.toLowerCase().trim();$$('[data-dc-search]').forEach(card=>card.hidden=!card.dataset.dcSearch.includes(q));}
  if(ev.target.id==='catalogSearch'){const q=ev.target.value.toLowerCase().trim();$$('.catalog-search-item').forEach(card=>card.hidden=!card.dataset.search.includes(q));}});document.addEventListener('change',async ev=>{
+ if(ev.target.matches('#portalEditor [name="source"],#portalEditor [name="binding"]')){
+  const row=ev.target.closest('[data-portal-field]'),idx=$$('[data-portal-field]',$('#portalEditor')).indexOf(row);
+  portalCapture();
+  const field=state.portalDraft.fields[idx];
+  if(field&&field.source==='manual')field.choices=[];
+  if(field&&ev.target.name==='binding'&&field.binding==='ansible_limit'){field.source='manual';field.choices=[];field.default='';}
+  drawPortalEditor();return;
+ }
  if(ev.target.matches('#portalEditor [name="job_id"]')){portalCapture();state.portalDraft.fields=[];drawPortalEditor();return;}
  if(ev.target.name==='cfg_message_format'){updateMatrixMode();return}
  if(ev.target.matches('[data-ssh-filter-group]'))sshRefreshPicker(ev.target.closest('[data-ssh-picker]'));

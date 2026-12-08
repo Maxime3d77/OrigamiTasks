@@ -363,6 +363,19 @@ def execute(step, ctx):
             raise StepError('Matrix : '+type(exc).__name__+' (vérifier URL, accès room et coffre)') from None
         code = 0
     elif typ == 'ansible':
+        target=step.get('portal_manual_host')
+        if target is not None:
+            from .selfservice import valid_manual_host
+            if not valid_manual_host(target) or opts.get('limit')!=target:
+                raise StepError('Cible manuelle invalide : déploiement bloqué')
+            try:
+                probe=integrations.ansible_command(dict(opts,check=False,syntax_check=False,list_hosts=True,_plain_list=True))
+                code,preview=_ssh(probe,dict(opts,_ansible_console=True,_cancel_check=ctx.get('cancel_check')),cred,min(timeout,60))
+                if code!=0:
+                    raise StepError('Vérification de la cible impossible (code '+str(code)+') : déploiement bloqué')
+                integrations.validate_single_playbook_host(preview,target)
+            except integrations.IntegrationError as exc:
+                raise StepError('Ansible : '+str(exc)+' ; déploiement bloqué') from None
         try:
             cmd = integrations.ansible_command(dict(opts,_unbuffered=True))
         except integrations.IntegrationError as exc:
