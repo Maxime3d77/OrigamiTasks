@@ -88,7 +88,7 @@ Le test avec FQDN manuel n'ajoute pas ce FQDN à l'inventaire. En mode `accept-n
 
 ### Test SSH ponctuel sans inventaire
 
-Dans **Coffre-fort → Identité SSH → Tester**, choisir **Saisie manuelle**, indiquer le FQDN du serveur (par exemple `serveur.fr`) et son port SSH, 22 par défaut. La clé ou le mot de passe du coffre sont testés sur ce serveur, sans inscrire le FQDN dans l’inventaire ni l’enregistrer dans l’identité. Les modes **Inventaire SSH** et **Ancien hôte** restent disponibles. Le fichier `known_hosts` mémorise automatiquement les nouvelles clés en mode `accept-new`, puis refuse toute substitution.
+Dans **Coffre-fort → Identité SSH → Tester**, choisir **Saisie manuelle**, indiquer le FQDN du serveur (par exemple `server.example.org`) et son port SSH, 22 par défaut. La clé ou le mot de passe du coffre sont testés sur ce serveur, sans inscrire le FQDN dans l’inventaire ni l’enregistrer dans l’identité. Les modes **Inventaire SSH** et **Ancien hôte** restent disponibles. Le fichier `known_hosts` mémorise automatiquement les nouvelles clés en mode `accept-new`, puis refuse toute substitution.
 
 ### Import de certificats LDAP CRT, DER ou PEM
 
@@ -100,7 +100,7 @@ Les connexions **SSH** du coffre sont des **identités réutilisables**, sans se
 
 Le menu **Administration → Serveurs & groupes SSH** permet de :
 
-- Créer un **groupe de serveurs** et saisir une liste de FQDN, un par ligne (par exemple `au-app01.infra.example.org` ou `sd-app01.infra.example.org:2222` si le port SSH diffère de 22).
+- Créer un **groupe de serveurs** et saisir une liste de FQDN, un par ligne (par exemple `app-node-a.example.org` ou `app-node-b.example.org:2222` si le port SSH diffère de 22).
 - Enregistrer des serveurs individuels avec leur FQDN, port et libellé ; rattacher une machine à **plusieurs groupes**.
 - Filtrer et retrouver les serveurs par groupe ou recherche de FQDN. Supprimer un groupe **ne supprime pas** les serveurs associés.
 - Depuis **Coffre-fort → Identité SSH → Tester**, choisir **un serveur de l'inventaire**, puis tester le compte et la clé privée sur cet hôte précis. Les vérifications optionnelles SFTP et `whoami` restent disponibles.

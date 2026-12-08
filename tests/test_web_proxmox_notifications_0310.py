@@ -16,14 +16,14 @@ from app.main import app
 def test_proxmox_admin_saved_endpoint_needs_no_env_allowlist(monkeypatch):
     monkeypatch.setattr(config, "PROXMOX_ALLOWED_HOSTS", "other-pve.example.org:8006")
     assert integrations.authorized_origin(
-        "https://pve100.infra.example.org:8006",config.PROXMOX_ALLOWED_HOSTS,
+        "https://pve100.example.org:8006",config.PROXMOX_ALLOWED_HOSTS,
         admin_proxmox=True
-    )=="https://pve100.infra.example.org:8006"
+    )=="https://pve100.example.org:8006"
     with pytest.raises(integrations.IntegrationError):
         integrations.authorized_origin(
-            "https://pve100.infra.example.org:8006",config.PROXMOX_ALLOWED_HOSTS)
+            "https://pve100.example.org:8006",config.PROXMOX_ALLOWED_HOSTS)
     for address in ("https://127.0.0.1:8006","https://169.254.169.254:8006",
-                    "http://pve100.infra.example.org:8006","https://pve100.infra.example.org:8080"):
+                    "http://pve100.example.org:8006","https://pve100.example.org:8080"):
         with pytest.raises(integrations.IntegrationError):
             integrations.authorized_origin(address, "", admin_proxmox=True)
 
@@ -39,7 +39,7 @@ def test_ui_can_register_proxmox_dc_and_token_without_env(monkeypatch):
         cred=client.post("/api/credentials",headers=hdr,json={
             "name":"ci-proxmox-notification-010",
             "kind":"proxmox",
-            "payload":{"url":"https://pve100.infra.example.org:8006",
+            "payload":{"url":"https://pve100.example.org:8006",
                        "username":"user@pve!origami","token":"top-secret-placeholder"}
         })
         assert cred.status_code==200,cred.text
@@ -51,7 +51,7 @@ def test_ui_can_register_proxmox_dc_and_token_without_env(monkeypatch):
             })
             assert wrong.status_code==422
             good=client.post("/api/datacenters",headers=hdr,json={
-                "name":"dc-web-ci-010","url":"https://pve100.infra.example.org:8006",
+                "name":"dc-web-ci-010","url":"https://pve100.example.org:8006",
                 "credential_id":cid,
             })
             assert good.status_code==200,good.text

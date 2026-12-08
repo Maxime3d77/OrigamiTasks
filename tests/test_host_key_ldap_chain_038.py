@@ -34,7 +34,7 @@ def test_host_key_inspection_and_explicit_verified_approval(monkeypatch,tmp_path
     client,headers=login()
     try:
         inspection=client.post("/api/ssh/host-key/inspect",headers=headers,json={
-            "host":"serveur.fr","port":22
+            "host":"server.example.org","port":22
         })
         # A host-known-key file may only be managed inside persistent data.
         assert inspection.status_code==422
@@ -42,13 +42,13 @@ def test_host_key_inspection_and_explicit_verified_approval(monkeypatch,tmp_path
         managed=config.KNOWN_HOSTS
         managed.unlink(missing_ok=True)
         offered=client.post("/api/ssh/host-key/inspect",headers=headers,json={
-            "host":"serveur.fr","port":22
+            "host":"server.example.org","port":22
         })
         assert offered.status_code==200,offered.text
         expected=offered.json()["fingerprint"]
         assert expected.startswith("SHA256:")
         assert offered.json()["status"]=="unknown"
-        target={"host":"serveur.fr","port":22,"fingerprint":expected,
+        target={"host":"server.example.org","port":22,"fingerprint":expected,
                 "verified_out_of_band":True}
         assert client.post("/api/ssh/host-key/approve",json=target).status_code==403
         not_verified=client.post("/api/ssh/host-key/approve",headers=headers,json={
@@ -66,13 +66,13 @@ def test_host_key_inspection_and_explicit_verified_approval(monkeypatch,tmp_path
         assert managed.is_file()
         known=paramiko.HostKeys()
         known.load(str(managed))
-        assert known.lookup("serveur.fr")[key.get_name()]==key
+        assert known.lookup("server.example.org")[key.get_name()]==key
         assert client.post("/api/ssh/host-key/inspect",headers=headers,json={
-            "host":"serveur.fr","port":22
+            "host":"server.example.org","port":22
         }).json()["trusted"]
         repeat=client.post("/api/ssh/host-key/approve",headers=headers,json=target)
         assert repeat.status_code==200 and repeat.json()["already_trusted"]
-        assert managed.read_text().count("serveur.fr")==1
+        assert managed.read_text().count("server.example.org")==1
     finally:
         managed.unlink(missing_ok=True)
         client.__exit__(None,None,None)
@@ -82,18 +82,18 @@ def test_changed_ssh_host_key_is_not_overwritten(monkeypatch):
     first=paramiko.RSAKey.generate(1024)
     second=paramiko.RSAKey.generate(1024)
     path=config.DATA/"ci-038-changed-host"
-    path.write_text("serveur.fr "+first.get_name()+" "+first.get_base64()+"\n")
+    path.write_text("server.example.org "+first.get_name()+" "+first.get_base64()+"\n")
     monkeypatch.setattr(config,"KNOWN_HOSTS",path)
     monkeypatch.setattr(host_keys,"_fetch",lambda host,port:second)
     client,headers=login()
     try:
         inspected=client.post("/api/ssh/host-key/inspect",headers=headers,json={
-            "host":"serveur.fr","port":22
+            "host":"server.example.org","port":22
         })
         assert inspected.status_code==200
         assert inspected.json()["status"]=="changed"
         response=client.post("/api/ssh/host-key/approve",headers=headers,json={
-            "host":"serveur.fr","port":22,
+            "host":"server.example.org","port":22,
             "fingerprint":inspected.json()["fingerprint"],
             "verified_out_of_band":True
         })
@@ -111,12 +111,12 @@ def test_custom_ssh_port_pins_bracketed_hostname(monkeypatch):
     path=config.DATA/"ci-038-port"
     path.unlink(missing_ok=True)
     monkeypatch.setattr(config,"KNOWN_HOSTS",path)
-    result=host_keys.approve("serveur.fr",2222,host_keys._fingerprint(key),True)
+    result=host_keys.approve("server.example.org",2222,host_keys._fingerprint(key),True)
     try:
         assert result["ok"]
         known=paramiko.HostKeys()
         known.load(str(path))
-        assert known.lookup("[serveur.fr]:2222")[key.get_name()]==key
+        assert known.lookup("[server.example.org]:2222")[key.get_name()]==key
     finally:
         path.unlink(missing_ok=True)
 
