@@ -20,19 +20,19 @@ def test_accept_new_persists_and_never_replaces_known_host(monkeypatch):
     client = paramiko.SSHClient()
     policy = ssh_keys.configured_host_key_policy()
     try:
-        policy.missing_host_key(client, "test.internal", first)
+        policy.missing_host_key(client, "test.example.org", first)
         assert client._origami_added_host_key is True
         assert path.is_file()
         saved = paramiko.HostKeys()
         saved.load(str(path))
-        assert saved.lookup("test.internal")[first.get_name()] == first
+        assert saved.lookup("test.example.org")[first.get_name()] == first
 
-        policy.missing_host_key(client, "test.internal", first)
+        policy.missing_host_key(client, "test.example.org", first)
         assert client._origami_added_host_key is False
-        assert path.read_text().count("test.internal") == 1
+        assert path.read_text().count("test.example.org") == 1
 
         with pytest.raises(ssh_keys.SSHUnknownHostKey, match="différente"):
-            policy.missing_host_key(client, "test.internal", other)
+            policy.missing_host_key(client, "test.example.org", other)
         assert first.get_base64() in path.read_text()
         assert other.get_base64() not in path.read_text()
     finally:
@@ -48,11 +48,11 @@ def test_accept_new_tracks_nonstandard_ports(monkeypatch):
     client = paramiko.SSHClient()
     try:
         ssh_keys.configured_host_key_policy().missing_host_key(
-            client, "[test.internal]:2222", key
+            client, "[test.example.org]:2222", key
         )
         loaded = paramiko.HostKeys()
         loaded.load(str(path))
-        assert loaded.lookup("[test.internal]:2222")[key.get_name()] == key
+        assert loaded.lookup("[test.example.org]:2222")[key.get_name()] == key
     finally:
         path.unlink(missing_ok=True)
 
@@ -62,7 +62,7 @@ def test_strict_mode_still_rejects_unknown_hosts(monkeypatch):
     policy = ssh_keys.configured_host_key_policy()
     client = paramiko.SSHClient()
     with pytest.raises(ssh_keys.SSHUnknownHostKey, match="inconnue"):
-        policy.missing_host_key(client, "test.internal", paramiko.RSAKey.generate(1024))
+        policy.missing_host_key(client, "test.example.org", paramiko.RSAKey.generate(1024))
 
 
 def test_ldap_admin_test_avoids_client_side_objectclass_schema_validation(monkeypatch):
@@ -73,7 +73,7 @@ def test_ldap_admin_test_avoids_client_side_objectclass_schema_validation(monkey
     class FakeServer:
         def __init__(self, uri, **kwargs):
             seen["get_info"] = kwargs.get("get_info")
-            assert uri == "ldaps://ldap.internal:636"
+            assert uri == "ldaps://ldap.example.org:636"
 
     class FakeConnection:
         def __init__(self, server, **kwargs):
@@ -93,7 +93,7 @@ def test_ldap_admin_test_avoids_client_side_objectclass_schema_validation(monkey
     monkeypatch.setattr(ldap_settings, "tls_for", lambda settings: object())
     monkeypatch.setattr(ldap_settings, "check_settings", lambda settings: settings)
     values = {
-        "enabled": True, "uri": "ldaps://ldap.internal:636",
+        "enabled": True, "uri": "ldaps://ldap.example.org:636",
         "starttls": False, "bind_dn": "cn=service,dc=internal",
         "bind_password": "unused", "base_dn": "dc=internal",
         "group_base_dn": "ou=Groups,dc=internal", "user_attribute": "uid",
