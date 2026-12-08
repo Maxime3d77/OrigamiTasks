@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from . import selfservice, run_history
+from . import selfservice, run_history, local_accounts
 from . import config, db, engine, scheduler, dependencies, security, integrations, agents, connections, ldap_settings, connection_tests, ssh_inventory, agent_deployments, host_keys, proxmox_cas, agent_uninstall, agent_modules, proxmox_fleet, agent_settings, agent_updates
 
 
@@ -795,7 +795,10 @@ def lookup_directory_groups(request:Request,q:str=''):
     with db.session() as con:
         found={name.lower():{'name':name,'source':'Utilisateurs connus','dn':''}
             for row in con.execute('SELECT groups_json FROM users')
-            for name in json.loads(row['groups_json'] or '[]') if name}
+            for name in json.loads(row['groups_json'] or '[]') if name and not name.casefold().startswith(local_accounts.PREFIX)}
+        for g in con.execute('SELECT name FROM local_groups WHERE enabled=1'):
+            key=local_accounts.PREFIX+g['name']
+            found[key]={'name':key,'source':'Groupe local','dn':''}
     warning=''
     settings=ldap_settings.current()
     if settings['enabled'] and settings['uri'] and settings['group_base_dn']:
@@ -816,7 +819,7 @@ def lookup_directory_groups(request:Request,q:str=''):
             conn.search(settings['group_base_dn'],filt,SUBTREE,attributes=['cn','description'],size_limit=100)
             for item in conn.entries:
                 name=str(item.cn.value or '') if 'cn' in item else ''
-                if name: found[name.lower()]={'name':name,'dn':item.entry_dn,'source':'LDAP'}
+                if name and not name.casefold().startswith(local_accounts.PREFIX): found[name.lower()]={'name':name,'dn':item.entry_dn,'source':'LDAP'}
             conn.unbind()
         except Exception as exc:
             warning='Recherche LDAP indisponible : '+type(exc).__name__
@@ -1537,8 +1540,43 @@ def delete_credential(credential_id:int,request:Request):
 def list_users(request:Request):
     security.require(request,role='admin')
     with db.session() as con:
-        users=con.execute('SELECT id,username,display_name,source,role,groups_json,created_at FROM users ORDER BY username').fetchall()
-    return {'items':[db.obj(x,'groups_json') for x in users]}
+        users=con.execute('SELECT id,username,display_name,source,role,groups_json,created_at,enabled FROM users ORDER BY username').fetchall()
+        return {'items':[local_accounts.present(con,x) for x in users]}
+
+
+@app.post('/api/users')
+def create_local_user(payload:dict[str,Any],request:Request):
+    actor=security.require(request,role='admin',mutate=True)
+    try: return {'id':local_accounts.save_user(payload,actor)}
+    except local_accounts.AccountError as exc: raise HTTPException(exc.status,str(exc)) from None
+
+
+@app.put('/api/users/{user_id}')
+def update_local_user(user_id:int,payload:dict[str,Any],request:Request):
+    actor=security.require(request,role='admin',mutate=True)
+    try: return {'id':local_accounts.save_user(payload,actor,user_id)}
+    except local_accounts.AccountError as exc: raise HTTPException(exc.status,str(exc)) from None
+
+
+@app.get('/api/local-groups')
+def list_local_groups(request:Request):
+    security.require(request,role='admin')
+    with db.session() as con:
+        return {'items':local_accounts.group_list(con)}
+
+
+@app.post('/api/local-groups')
+def create_local_group(payload:dict[str,Any],request:Request):
+    actor=security.require(request,role='admin',mutate=True)
+    try: return {'id':local_accounts.save_group(payload,actor)}
+    except local_accounts.AccountError as exc: raise HTTPException(exc.status,str(exc)) from None
+
+
+@app.put('/api/local-groups/{group_id}')
+def update_local_group(group_id:int,payload:dict[str,Any],request:Request):
+    actor=security.require(request,role='admin',mutate=True)
+    try: return {'id':local_accounts.save_group(payload,actor,group_id)}
+    except local_accounts.AccountError as exc: raise HTTPException(exc.status,str(exc)) from None
 
 
 @app.get('/api/audit')

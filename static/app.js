@@ -456,7 +456,67 @@ function sshServerForm(serverId=null){
  openLayer('sshInventoryLayer',server?'Modifier le serveur SSH':'Ajouter un serveur SSH',body);
 }
 
-function users(){return title('Utilisateurs & permissions','Identités LDAP et groupes affectés aux autorisations des workflows.')+`<div class="panel"><div class="panel-title"><h2>Comptes connectés</h2><span class="hint">Les rôles sont attribués à la connexion LDAP</span></div><div id="userTable">Chargement...</div></div><div class="notice">Groupes par workflow : <b>Lecture</b>, <b>Exécution</b>, <b>Modification</b>. Un utilisateur non membre d'un groupe explicitement autorisé n'accède pas au workflow. Les administrateurs disposent de tous les droits. Les groupes et rôles LDAP sont configurés dans .env.</div>`}
+function users(){
+ const tab=state.identityTab||'accounts';
+ return title('Utilisateurs & droits','Comptes locaux de secours, identités LDAP et groupes d’autorisation.')
+ +'<div class="filter-tabs"><button data-action="identity-tab" data-value="accounts" class="'+(tab==='accounts'?'active':'')+'">Utilisateurs</button><button data-action="identity-tab" data-value="groups" class="'+(tab==='groups'?'active':'')+'">Groupes locaux</button></div>'
+ +'<div class="panel"><div class="panel-title"><h2>'+(tab==='groups'?'Groupes locaux':'Comptes utilisateurs')+'</h2><button class="btn primary" data-action="'+(tab==='groups'?'identity-group-new':'identity-user-new')+'">＋ '+(tab==='groups'?'Créer un groupe':'Créer un compte local')+'</button></div><div class="tool-row"><input id="identitySearch" type="search" placeholder="Rechercher…" value="'+e(state.identityQuery||'')+'"></div><div id="userTable">Chargement…</div></div>'
+ +'<div class="notice">Les comptes locaux fonctionnent sans LDAP. Les groupes locaux portent le préfixe <b>local:</b> et sont utilisables dans les workflows et formulaires. Le rôle global reste indépendant des groupes. Les comptes LDAP restent gérés dans l’annuaire.</div>';
+}
+async function hydrateIdentities(){
+ const [users,groups]=await Promise.all([api('/users'),api('/local-groups')]);
+ if(state.page!=='users')return;
+ state.identityUsers=users.items;state.identityGroups=groups.items;drawIdentities();
+}
+function drawIdentities(){
+ const target=$('#userTable');if(!target)return;
+ const q=(state.identityQuery||'').toLowerCase();
+ if(state.identityTab==='groups'){
+  const items=(state.identityGroups||[]).filter(g=>[g.name,g.description].join(' ').toLowerCase().includes(q));
+  target.innerHTML='<div class="table-wrap"><table><thead><tr><th>Groupe</th><th>Membres</th><th>État</th><th></th></tr></thead><tbody>'+items.map(g=>'<tr><td><b>'+e(g.name)+'</b><div class="tinytext muted">'+e('local:'+g.name)+' · '+e(g.description)+'</div></td><td>'+g.members.length+'</td><td>'+labelStatus(g.enabled?'success':'interrupted')+'</td><td><button class="btn tiny" data-action="identity-group-edit" data-id="'+g.id+'">Modifier / membres</button></td></tr>').join('')+'</tbody></table></div>'+(items.length?'':'<p class="hint">Aucun groupe local correspondant.</p>');return;
+ }
+ const items=(state.identityUsers||[]).filter(u=>[u.username,u.display_name,u.source,u.role,...(u.groups_json||[])].join(' ').toLowerCase().includes(q));
+ target.innerHTML='<div class="table-wrap"><table><thead><tr><th>Utilisateur</th><th>Source</th><th>Rôle</th><th>Groupes</th><th>État</th><th></th></tr></thead><tbody>'+items.map(u=>'<tr><td><b>'+e(u.display_name)+'</b><div class="tinytext muted">'+e(u.username)+'</div></td><td>'+e(u.source)+'</td><td>'+e(u.role)+'</td><td>'+(u.groups_json||[]).map(g=>'<span class="chip">'+e(g)+'</span>').join('')+'</td><td>'+ (u.enabled?'Actif':'Désactivé')+'</td><td>'+(u.source==='local'?'<button class="btn tiny" data-action="identity-user-edit" data-id="'+u.id+'">Modifier</button>':'<span class="hint">Annuaire</span>')+'</td></tr>').join('')+'</tbody></table></div>'+(items.length?'':'<p class="hint">Aucun utilisateur correspondant.</p>');
+}
+function identityUserEditor(id){
+ const u=(state.identityUsers||[]).find(x=>x.id===id);
+ if(id&&(!u||u.source!=='local'))return;
+ const roles=[['viewer','Lecteur — portail et consultation autorisée'],['operator','Opérateur — exécution autorisée'],['admin','Administrateur — tous les droits']];
+ modal(u?'Modifier le compte local':'Créer un compte local','<div id="identityUserForm" class="form-grid"><label class="field"><span>Identifiant</span><input name="username" autocomplete="off" '+(u?'readonly':'')+' value="'+e(u?.username||'')+'"></label><label class="field"><span>Nom affiché</span><input name="display_name" value="'+e(u?.display_name||'')+'"></label>'+selectField('Rôle global','role',roles,u?.role||'viewer')+'<label class="field"><span>Mot de passe '+(u?'(laisser vide pour conserver)':'(12 caractères minimum)')+'</span><input name="password" type="password" autocomplete="new-password" maxlength="256"></label><label class="field"><span>Confirmer le mot de passe</span><input name="confirm_password" type="password" autocomplete="new-password" maxlength="256"></label><label class="field checkbox"><input name="enabled" type="checkbox" '+(!u||u.enabled?'checked':'')+'><span>Compte actif</span></label></div><p class="hint">Les mots de passe ne sont jamais affichés. Modifier le mot de passe, le rôle ou désactiver le compte ferme ses sessions. Pour affecter des groupes, utiliser l’onglet Groupes locaux.</p>','<button class="btn" data-action="modal-close">Annuler</button><button class="btn primary" data-action="identity-user-save" data-id="'+(id||0)+'">Enregistrer</button>');
+}
+function identityGroupMembers(){
+ const d=state.identityGroupDraft,root=$('#identityMembers');if(!d||!root)return;
+ const q=($('#identityMemberSearch')?.value||'').toLowerCase();
+ root.innerHTML=(state.identityUsers||[]).filter(u=>[u.username,u.display_name,u.source].join(' ').toLowerCase().includes(q)).map(u=>'<label class="identity-member"><input type="checkbox" data-identity-member="'+u.id+'" '+(d.members.includes(u.id)?'checked':'')+'><span><b>'+e(u.display_name)+'</b><small>'+e(u.username+' · '+u.source+(u.enabled?'':' · Désactivé'))+'</small></span></label>').join('')||'<p class="hint">Aucun utilisateur correspondant.</p>';
+ $('#identityMemberCount').textContent=d.members.length+' membre(s) sélectionné(s)';
+}
+function identityGroupEditor(id){
+ const g=(state.identityGroups||[]).find(x=>x.id===id);
+ if(id&&!g)return;
+ state.identityGroupDraft={members:[...(g?.members||[])]};
+ modal(g?'Modifier le groupe local':'Créer un groupe local','<div id="identityGroupForm" class="form-grid"><label class="field"><span>Nom technique (préfixé local: automatiquement)</span><input name="name" '+(g?'readonly':'')+' value="'+e(g?.name||'')+'" placeholder="operations"></label><label class="field"><span>Description</span><input name="description" value="'+e(g?.description||'')+'"></label><label class="field checkbox"><input name="enabled" type="checkbox" '+(!g||g.enabled?'checked':'')+'><span>Groupe actif</span></label><div class="field full"><span>Membres — locaux ou LDAP connus</span><input id="identityMemberSearch" type="search" placeholder="Rechercher un nom ou un login…"><span class="hint" id="identityMemberCount"></span><div id="identityMembers" class="identity-members"></div></div></div><p class="hint">Désactiver le groupe retire ses autorisations sans effacer les références. Les groupes locaux ne changent pas le rôle global et ne modifient pas le LDAP.</p>','<button class="btn" data-action="modal-close">Annuler</button><button class="btn primary" data-action="identity-group-save" data-id="'+(id||0)+'">Enregistrer</button>',true);
+ identityGroupMembers();
+}
+async function identityAction(a,b,id){
+ if(!roleAdmin())return;
+ if(a==='identity-tab'){state.identityTab=b.dataset.value;state.identityQuery='';render();return;}
+ if(a==='identity-user-new'||a==='identity-user-edit'){identityUserEditor(id);return;}
+ if(a==='identity-group-new'||a==='identity-group-edit'){identityGroupEditor(id);return;}
+ const user=a==='identity-user-save',group=a==='identity-group-save';
+ if(!user&&!group)return;
+ const root=$(user?'#identityUserForm':'#identityGroupForm');if(!root)return;
+ const v=k=>root.querySelector('[name="'+k+'"]').value;
+ const data=user?{username:v('username'),display_name:v('display_name'),role:v('role'),password:v('password')}:{name:v('name'),description:v('description'),members:state.identityGroupDraft.members};
+ data.enabled=root.querySelector('[name="enabled"]').checked;
+ if(user&&data.password!==v('confirm_password'))return toast('Les mots de passe ne correspondent pas',false);
+ if(user&&!id&&!data.password)return toast('Mot de passe obligatoire',false);
+ if(!data.enabled&&!confirm('Désactiver '+(user?'ce compte':'ce groupe')+' et retirer ses accès ?'))return;
+ b.disabled=true;
+ try{
+  await api((user?'/users':'/local-groups')+(id?'/'+id:''),id?'PUT':'POST',data);
+  closeModal();toast('Enregistré');await hydrateIdentities();
+ }finally{b.disabled=false;}
+}
 /* Partial coverage; distinguish working features from missing ones. */
 const plannedCatalog=[
  ['Déclencheurs','Manuel, webhook HTTP authentifié, CRON, date unique, intervalle et déclenchement après un workflow.','Fichier créé/modifié, e-mail entrant, trap SNMP, seuil Zabbix et événements Windows ; dépendances AND/OR multi-sources.'],
@@ -1560,7 +1620,7 @@ function drawGroupBrowser(){
  const current=state.editor?.acl_json[state.groupRole]||[];
  const body='<div class="field"><span>Groupes sélectionnés (cliquer pour retirer)</span><div class="selected-items">'
    +(current.map(g=>'<button class="chip tag" data-action="group-toggle" data-name="'+e(g)+'">'+e(g)+' ×</button>').join('')||'<span class="hint">Aucun groupe sélectionné : accès selon les règles du workflow</span>')+'</div></div>'
-   +'<div class="field"><span>Rechercher dans l’annuaire LDAP</span><input id="groupSearch" placeholder="Nom du groupe LDAP…" value="'+e(state.groupQuery||'')+'"></div>'
+   +'<div class="field"><span>Rechercher dans les groupes locaux et LDAP</span><input id="groupSearch" placeholder="Nom du groupe…" value="'+e(state.groupQuery||'')+'"></div>'
    +(state.groupWarning?'<div class="notice error">'+e(state.groupWarning)+'</div>':'')
    +'<div class="group-results">'+state.directoryGroups.map(g=>'<button class="group-choice" data-action="group-toggle" data-name="'+e(g.name)+'"><b>'+e(g.name)+'</b><small>'+e(g.source)+(g.dn?' · '+e(g.dn):'')+'</small><span>'+(current.includes(g.name.toLowerCase())?'✓':'＋')+'</span></button>').join('')
    +'</div><div class="tool-row"><button class="btn primary" data-action="group-done">Terminer la sélection</button></div>';
@@ -1934,11 +1994,12 @@ async function pollLiveRun(id,token){
  }catch(ex){if(active())$('#runLiveHeading').textContent='Console : '+ex.message;}
  if(active()&&state.user)setTimeout(()=>pollLiveRun(id,token),1000);
 }
-async function hydrateAdmins(){if(!roleAdmin())return;try{if(state.page==='users'){const users=(await api('/users')).items;$('#userTable').innerHTML=`<div class="table-wrap"><table><thead><tr><th>Utilisateur</th><th>Source</th><th>Rôle</th><th>Groupes internes / LDAP</th></tr></thead><tbody>${users.map(u=>`<tr><td class="name-cell">${e(u.display_name)}<div class="tinytext muted">${e(u.username)}</div></td><td>${e(u.source)}</td><td>${e(u.role)}</td><td>${(u.groups_json||[]).map(x=>`<span class="chip">${e(x)}</span>`).join('')}</td></tr>`).join('')}</tbody></table></div>`}if(state.page==='audit'){const rows=(await api('/audit?category='+encodeURIComponent(state.auditCategory||'all')+'&search='+encodeURIComponent(state.auditSearch||''))).items;$('#auditTable').innerHTML=`<div class="table-wrap"><table><thead><tr><th>Heure</th><th>Auteur</th><th>Action</th><th>Objet</th><th>Détails</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${dt(r.created_at)}</td><td>${e(r.actor)}</td><td>${e(r.action)}</td><td>${e(r.target)}</td><td>${e(r.detail)}</td></tr>`).join('')}</tbody></table></div>`}if(state.page==='updates'){const u=await api('/updates');$('#updateVersionSummary').innerHTML=renderUpdateVersion(u);$('#updateStatus').innerHTML=`<div class="hint" style="margin-bottom:14px">${u.worker?.message?e(u.worker.message):'Aucune information du service hôte. Lancez ops/update-worker.py.'}</div><div class="table-wrap"><table><thead><tr><th>Action</th><th>Statut</th><th>Auteur</th><th>Date</th><th>Message</th></tr></thead><tbody>${u.requests.map(r=>`<tr><td>${e(r.action)}</td><td>${labelStatus(r.status)}</td><td>${e(r.actor)}</td><td>${dt(r.created_at)}</td><td>${e(r.message)}</td></tr>`).join('')}</tbody></table></div>`}}catch(ex){toast(ex.message,false)}}
+async function hydrateAdmins(){if(!roleAdmin())return;try{if(state.page==='users')await hydrateIdentities();if(state.page==='audit'){const rows=(await api('/audit?category='+encodeURIComponent(state.auditCategory||'all')+'&search='+encodeURIComponent(state.auditSearch||''))).items;$('#auditTable').innerHTML=`<div class="table-wrap"><table><thead><tr><th>Heure</th><th>Auteur</th><th>Action</th><th>Objet</th><th>Détails</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${dt(r.created_at)}</td><td>${e(r.actor)}</td><td>${e(r.action)}</td><td>${e(r.target)}</td><td>${e(r.detail)}</td></tr>`).join('')}</tbody></table></div>`}if(state.page==='updates'){const u=await api('/updates');$('#updateVersionSummary').innerHTML=renderUpdateVersion(u);$('#updateStatus').innerHTML=`<div class="hint" style="margin-bottom:14px">${u.worker?.message?e(u.worker.message):'Aucune information du service hôte. Lancez ops/update-worker.py.'}</div><div class="table-wrap"><table><thead><tr><th>Action</th><th>Statut</th><th>Auteur</th><th>Date</th><th>Message</th></tr></thead><tbody>${u.requests.map(r=>`<tr><td>${e(r.action)}</td><td>${labelStatus(r.status)}</td><td>${e(r.actor)}</td><td>${dt(r.created_at)}</td><td>${e(r.message)}</td></tr>`).join('')}</tbody></table></div>`}}catch(ex){toast(ex.message,false)}}
 function bindLocal(){if(state.page==='portal'||state.page==='portal-admin')hydratePortal(state.page);hydrateAdmins();if(state.page==='ldap')hydrateLDAP();if(state.page==='agents')scheduleAgentBatchPoll()}
 async function refresh(){await load();if(state.page==='runs'){if(document.activeElement?.name?.startsWith('run_'))return;await loadRunPage()}else render()}
 async function handleClick(ev){const b=ev.target.closest('[data-action], [data-page]');if(!b)return;const a=b.dataset.action||'page',id=Number(b.dataset.id);try{if(a==='overview-tab'){state.dashboardTab=b.dataset.value||'tasks';render();return}
  if(a==='run-cancel'){if(!confirm('Arrêter cette exécution ? Les modifications déjà effectuées ne seront pas annulées. Les opérations distantes peuvent continuer.'))return;b.disabled=true;try{const result=await api('/runs/'+id+'/cancel','POST');toast(result.status==='cancelled'?'Exécution annulée':'Arrêt demandé');await refresh();await openRun(id);}catch(ex){b.disabled=false;throw ex;}return}
+ if(a.startsWith('identity-')){await identityAction(a,b,id);return}
  if(a.startsWith('portal-')){await portalAction(a,b,id);return}
  if(a==='console-full'){await loadFullConsole(b);return}
  if(['matrix-format','matrix-emoji','matrix-template','matrix-links','matrix-variable'].includes(a)){matrixInsert(a,b.dataset.value);return}
@@ -2392,6 +2453,8 @@ async function bootstrap(){document.addEventListener('submit',handleSubmit);
   graphZoomTo((state.graphZoom||1)*(ev.deltaY>0?0.9:1.1),ev.clientX,ev.clientY);
  },{passive:false});
 try{initTheme();decorateSidebar()}catch(ex){console.error('OrigamiTasks initialisation:',ex)}try{const r=await api('/me');state.user=r.user;$('#auth').hidden=true;$('#application').hidden=false;$('#adminNav').hidden=!roleAdmin();if(!roleAdmin())$$('.side-admin').forEach(x=>x.hidden=true);$('#userAvatar').textContent=initials();await load();await openStartupLocation()}catch{$('#auth').hidden=false;$('#application').hidden=true}window.addEventListener('hashchange',()=>{if(state.user&&parseDeepLink(window.location.hash))openStartupLocation().catch(ex=>toast(ex.message,false))});document.addEventListener('click',handleClick);document.addEventListener('input',ev=>{
+ if(ev.target.id==='identitySearch'){state.identityQuery=ev.target.value;drawIdentities();return;}
+ if(ev.target.id==='identityMemberSearch'){identityGroupMembers();return;}
  if(ev.target.id==='portalFormSearch'){state.portalQueries=state.portalQueries||{};state.portalQueries[state.page]=ev.target.value;drawPortalResults();return;}
  if(ev.target.id==='portalPrincipalSearch'){
   const p=state.portalPrincipalPicker;if(!p)return;
@@ -2415,6 +2478,7 @@ try{initTheme();decorateSidebar()}catch(ex){console.error('OrigamiTasks initiali
  if(ev.target.id==='proxmoxResourceSearch'&&state.proxmoxDiscovery){state.proxmoxDiscovery.query=ev.target.value;state.proxmoxDiscovery.page=0;renderProxmoxDiscoveryResults();}
  if(ev.target.id==='proxmoxDcSearch'){const q=ev.target.value.toLowerCase().trim();$$('[data-dc-search]').forEach(card=>card.hidden=!card.dataset.dcSearch.includes(q));}
  if(ev.target.id==='catalogSearch'){const q=ev.target.value.toLowerCase().trim();$$('.catalog-search-item').forEach(card=>card.hidden=!card.dataset.search.includes(q));}});document.addEventListener('change',async ev=>{
+ if(ev.target.matches('[data-identity-member]')){const d=state.identityGroupDraft;if(!d)return;const id=Number(ev.target.dataset.identityMember);d.members=ev.target.checked?[...new Set([...d.members,id])]:d.members.filter(x=>x!==id);$('#identityMemberCount').textContent=d.members.length+' membre(s) sélectionné(s)';return;}
  if(ev.target.id==='portalFormStatus'){state.portalStatus=ev.target.value;drawPortalResults();return;}
  if(ev.target.matches('#portalEditor [name="source"],#portalEditor [name="binding"]')){
   const row=ev.target.closest('[data-portal-field]'),idx=$$('[data-portal-field]',$('#portalEditor')).indexOf(row);

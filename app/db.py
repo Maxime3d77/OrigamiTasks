@@ -49,6 +49,17 @@ CREATE TABLE IF NOT EXISTS users (
  password_hash TEXT, source TEXT NOT NULL DEFAULT 'local', role TEXT NOT NULL,
  groups_json TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS local_groups (
+ id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+ description TEXT NOT NULL DEFAULT '', enabled INTEGER NOT NULL DEFAULT 1,
+ created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS local_group_members (
+ group_id INTEGER NOT NULL REFERENCES local_groups(id) ON DELETE CASCADE,
+ user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ PRIMARY KEY(group_id,user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_local_members_user ON local_group_members(user_id);
 CREATE TABLE IF NOT EXISTS sessions (
  sid_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
  csrf_hash TEXT NOT NULL, expires_at TEXT NOT NULL
@@ -219,6 +230,7 @@ def initialize():
             ("runs", "notification_error", "TEXT NOT NULL DEFAULT ''"),
             ("runs", "source_run_id", "INTEGER REFERENCES runs(id)"),
             ("runs", "archived_at", "TEXT"),
+            ("users", "enabled", "INTEGER NOT NULL DEFAULT 1"),
             ("datacenters", "kind", "TEXT NOT NULL DEFAULT 'cluster'"),
             ("datacenters", "ca_cert", "TEXT NOT NULL DEFAULT ''"),
             ("datacenters", "skip_tls_verification", "INTEGER NOT NULL DEFAULT 0"),

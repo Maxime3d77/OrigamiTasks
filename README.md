@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/Maxime3d77/OrigamiTasks/actions/workflows/ci.yml/badge.svg)](https://github.com/Maxime3d77/OrigamiTasks/actions/workflows/ci.yml)
 
-**OrigamiTasks v0.3.66-rc1** est un ordonnanceur auto-hébergé de workflows Windows et Linux.
+**OrigamiTasks v0.3.67-rc1** est un ordonnanceur auto-hébergé de workflows Windows et Linux.
 Son périmètre : planification CRON, exécutions manuelles/webhook et dépendances entre workflows, tâches SSH/Windows,
 branches conditionnelles, agents, journal d'exécution, coffre de secrets, LDAP/AD,
 notifications, transformations JSON/CSV et intégrations API, notamment Proxmox VE.
@@ -50,3 +50,7 @@ administered separately from this orchestrator.
 ### Historique des exécutions
 
 Les compteurs de la vue d’ensemble ouvrent le journal filtré et comptent toutes les exécutions non archivées accessibles. Un administrateur peut archiver ou restaurer les exécutions terminées selon les filtres appliqués (toutes les pages), après aperçu et confirmation. Les archives restent consultables, avec leurs logs, liens et dépendances ; aucune suppression physique ni remise à zéro des identifiants. Les exécutions actives sont exclues de l’archivage. L’action est auditée.
+
+### Comptes locaux et groupes locaux
+
+Administration → Utilisateurs & droits permet de créer des comptes indépendants du LDAP (mot de passe Argon2, rôle lecteur/opérateur/administrateur), de réinitialiser leur mot de passe ou de les désactiver sans effacer l’historique. Le dernier administrateur local actif est protégé. Les groupes locaux `local:nom` acceptent les comptes locaux et les identités LDAP déjà connues ; leur appartenance est évaluée à chaque requête. Ils sont proposés dans les sélecteurs de workflows et de formulaires. Leur nom technique est immuable ; les désactiver retire les droits associés sans supprimer les références. Le rôle LDAP reste géré dans l’annuaire. Réserver un identifiant local de secours distinct des logins LDAP.

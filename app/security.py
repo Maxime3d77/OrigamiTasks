@@ -9,7 +9,7 @@ from datetime import datetime, timezone, timedelta
 from cryptography.fernet import Fernet
 from argon2 import PasswordHasher, exceptions as argon_exceptions
 from fastapi import HTTPException, Request
-from . import config, db, ldap_settings
+from . import config, db, ldap_settings, local_accounts
 
 ph = PasswordHasher()
 
@@ -120,9 +120,15 @@ def authenticate(username, password):
     with db.session() as con:
         local = con.execute("SELECT * FROM users WHERE username=? AND source='local'", (username,)).fetchone()
     if local:
+        if not local['enabled'] or not local['password_hash']:
+            return None
         try:
             ph.verify(local['password_hash'], password)
-            return db.obj(local, 'groups_json')
+            with db.session() as con:
+                current=con.execute('SELECT * FROM users WHERE id=? AND enabled=1 AND password_hash=?',(local['id'],local['password_hash'])).fetchone()
+                if not current: return None
+                result=dict(current,groups_json=local_accounts.effective_groups(con,current))
+            return result
         except (argon_exceptions.VerifyMismatchError, argon_exceptions.VerificationError):
             return None
     info = ldap_authenticate(username, password)
@@ -130,16 +136,20 @@ def authenticate(username, password):
         return None
     with db.session() as con:
         con.execute('INSERT INTO users (username,display_name,password_hash,source,role,groups_json,created_at) VALUES (?,?,?,?,?,?,?) '
-                    'ON CONFLICT(username) DO UPDATE SET display_name=excluded.display_name,role=excluded.role,groups_json=excluded.groups_json',
-                    (info['username'], info['display_name'], None, 'ldap', info['role'], json.dumps(info['groups']), db.now()))
-        row = con.execute('SELECT * FROM users WHERE username=?', (info['username'],)).fetchone()
-    return db.obj(row, 'groups_json')
+                    'ON CONFLICT(username) DO UPDATE SET display_name=excluded.display_name,role=excluded.role,groups_json=excluded.groups_json WHERE users.source=\'ldap\'',
+                    (info['username'], info['display_name'], None, 'ldap', info['role'], json.dumps([g for g in info['groups'] if not g.casefold().startswith(local_accounts.PREFIX)]), db.now()))
+        row = con.execute("SELECT * FROM users WHERE username=? AND source='ldap' AND enabled=1", (info['username'],)).fetchone()
+        return dict(row,groups_json=local_accounts.effective_groups(con,row)) if row else None
 
 
 def create_session(user):
     sid, csrf = secrets.token_urlsafe(40), secrets.token_urlsafe(32)
     expire = (datetime.now(timezone.utc) + timedelta(hours=config.SESSION_HOURS)).isoformat(timespec='seconds')
     with db.session() as con:
+        con.execute('BEGIN IMMEDIATE')
+        current=con.execute('SELECT enabled,password_hash FROM users WHERE id=?',(user['id'],)).fetchone()
+        if not current or not current['enabled'] or current['password_hash']!=user.get('password_hash'):
+            raise HTTPException(401,'Compte modifié : reconnectez-vous')
         con.execute('DELETE FROM sessions WHERE expires_at<?', (db.now(),))
         con.execute('INSERT INTO sessions (sid_hash,user_id,csrf_hash,expires_at) VALUES (?,?,?,?)',
                     (sha(sid), user['id'], sha(csrf), expire))
@@ -152,10 +162,10 @@ def get_user(request: Request, mutate=False):
         raise HTTPException(401, 'Connexion requise')
     with db.session() as con:
         user = con.execute('SELECT users.*,sessions.csrf_hash FROM sessions JOIN users ON users.id=sessions.user_id '
-                           'WHERE sid_hash=? AND expires_at>?', (sha(sid), db.now())).fetchone()
-    if not user:
-        raise HTTPException(401, 'Session expirée')
-    result = db.obj(user, 'groups_json')
+                           'WHERE sid_hash=? AND expires_at>? AND users.enabled=1', (sha(sid), db.now())).fetchone()
+        if not user:
+            raise HTTPException(401, 'Session expirée')
+        result = dict(user,groups_json=local_accounts.effective_groups(con,user))
     if mutate:
         csrf = request.headers.get('X-CSRF-Token', '')
         if not csrf or not hmac.compare_digest(sha(csrf), result['csrf_hash']):
