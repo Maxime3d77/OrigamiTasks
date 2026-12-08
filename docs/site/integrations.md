@@ -15,11 +15,14 @@ Choose **Rich text (Markdown)** in a Matrix step. The toolbar inserts bold, ital
 
 ```markdown
 ✅ **Run completed**
-**Run:** #{{ run.id }}
+**Run:** [#{{ run.id }}]({{ run.url }})
 **Status:** SUCCESS
 
-🔗 [Console](https://tasks.example.org)
+🔗 [Execution logs]({{ run.url }})
+📁 [Workflow]({{ job.url }})
 ```
+
+Direct links use `{{ run.url }}` and `{{ job.url }}` (alias `{{ workflow.url }}`). They use the console HTTPS origin configured in the Matrix step, or the agent connection settings. Execution links open the corresponding logs; workflow links open the editor if permitted or a read-only summary otherwise. Authentication and existing permissions remain required. Add links to existing messages using the toolbar button.
 
 Existing workflows retain plain text. Rich delivery uses `org.matrix.custom.html` with a plain-text alternative; raw HTML and Markdown images are not rendered. Workflow variables still work. Rendering may vary by Matrix client.
 

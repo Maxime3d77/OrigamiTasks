@@ -787,7 +787,7 @@ function audit(){return title('Journal d’audit','Traçabilité des connexions,
   +'</select></label><label class="field"><span>Rechercher</span><input id="auditSearch" value="'+e(state.auditSearch||'')+'" placeholder="Action, auteur, VMID, détails..."></label>'
   +'<button class="btn" data-action="audit-refresh">Rechercher / Actualiser</button></div><div id="auditTable">Chargement...</div></div>'}
 function modal(title,body,footer='',wide=false){$('#modalRoot').innerHTML=`<div class="modal-overlay"><div class="modal ${wide?'xl':''}" role="dialog" aria-modal="true"><div class="modal-head"><h2>${title}</h2><button class="close" data-action="modal-close" aria-label="Fermer">×</button></div><div class="modal-body">${body}</div>${footer?`<div class="modal-footer">${footer}</div>`:''}</div></div>`}
-function closeModal(){$('#modalRoot').innerHTML='';state.editor=null}
+function closeModal(){$('#modalRoot').innerHTML='';state.editor=null;clearDeepLink()}
 async function webhookManager(id){const job=state.jobs.find(j=>j.id===id);try{const r=await api('/jobs/'+id+'/webhook');modal('Webhook · '+e(job?.name||id),`<p class="muted">Déclenchez ce workflow via un événement externe, avec un jeton secret distinct.</p><div class="field"><span>Endpoint (requête POST)</span><input readonly value="${e(location.origin+'/api/hooks/'+id)}"></div><p>${r.enabled?'<span class="status success">Webhook actif</span>':'<span class="status">Webhook désactivé</span>'}</p><div class="notice">Envoyez le jeton dans l’en-tête <span class="code-inline">X-Origami-Webhook-Token</span>. Un corps JSON optionnel fournit des variables accessibles comme <span class="code-inline">{{ var.ticket_id }}</span>. Le jeton n’est affiché qu’à la création/rotation.</div>`,`<button class="btn" data-action="modal-close">Fermer</button>${r.enabled?`<button class="btn danger" data-action="disable-webhook" data-id="${id}">Désactiver</button>`:''}<button class="btn primary" data-action="rotate-webhook" data-id="${id}">${r.enabled?'↻ Régénérer le jeton':'＋ Activer'}</button>`)}catch(ex){toast(ex.message,false)}}
 async function rotateWebhook(id){if(!confirm('Le jeton précédent cessera de fonctionner. Continuer ?'))return;try{const r=await api('/jobs/'+id+'/webhook','POST');modal('Jeton webhook — copier maintenant',`<div class="notice">Ce jeton ne sera <b>plus jamais affiché</b>. Enregistrez-le dans votre coffre-fort.</div><div class="field"><span>URL</span><input readonly value="${e(location.origin+r.path)}"></div><div class="field"><span>Jeton</span><textarea readonly>${e(r.token)}</textarea></div><div class="hint">Exemple : curl -X POST -H 'X-Origami-Webhook-Token: &lt;token&gt;' -H 'Content-Type: application/json' -d '{"ticket_id":"123"}' …</div>`,`<button class="btn primary" data-action="modal-close">J’ai sauvegardé le jeton</button>`)}catch(ex){toast(ex.message,false)}}
 async function disableWebhook(id){if(!confirm('Révoquer immédiatement ce webhook ?'))return;try{await api('/jobs/'+id+'/webhook','DELETE');toast('Webhook désactivé');closeModal()}catch(ex){toast(ex.message,false)}}
@@ -798,7 +798,7 @@ const FIELDS={
  agent:[['agent_id','Agent enregistré','agent'],['action','Action','select:inventory|script|processes|disk|service_status|service_start|service_stop|service_restart'],['script','Bash (Linux) ou PowerShell (Windows)','textarea'],['service','Nom du service','text'],['timeout','Timeout en secondes','number'],['approved','Confirmer action sur service','checkbox']],
  directory:[['action','Opération LDAP/AD','select:search|get_user|create_user|modify_user|group_add|group_remove|enable_user|disable_user|unlock_user|reset_password'],['uri','Serveur LDAP (facultatif si configuré en administration)','text'],['starttls','Utiliser STARTTLS','checkbox'],['base_dn','Base DN autorisée','text'],['target_dn','DN de compte ciblé','text'],['group_dn','DN de groupe ciblé','text'],['lookup_attribute','Rechercher par','select:sAMAccountName|uid|cn|mail|userPrincipalName'],['lookup_value','Valeur exacte recherchée','text'],['read_attributes','Attributs affichés (virgules)','text'],['attributes','Attributs JSON (création/modification)','textarea'],['member_attribute','Attribut de groupe','select:member|uniqueMember'],['credential_id','Compte LDAP du coffre (facultatif avec Administration / LDAP)','credential'],['password_credential_id','Secret nouveau mot de passe (reset)','credential'],['approved','Confirmer écriture annuaire','checkbox']],
 
- matrix:[['homeserver','Homeserver HTTPS','text'],['room_id','Room ID Matrix (!...:serveur)','text'],['message_format','Format du message','matrix-format'],['message','Message (variables possibles)','matrix-message'],['credential_id','Token bot Matrix','credential']],
+ matrix:[['homeserver','Homeserver HTTPS','text'],['room_id','Room ID Matrix (!...:serveur)','text'],['console_url','URL HTTPS de la console (pour les liens)','matrix-console'],['message_format','Format du message','matrix-format'],['message','Message (variables possibles)','matrix-message'],['credential_id','Token bot Matrix','credential']],
  ansible:[['ssh_server_id','Serveur SSH du runner (inventaire)','ssh-target'],['host','Runner Ansible SSH (ancienne configuration)','text'],['port','Port SSH','number'],['playbook','Playbook dans /opt/origamitasks/ansible/playbooks','text'],['inventory','Inventaire dans /opt/origamitasks/ansible/inventories','text'],['limit','Limite de groupes / hôtes','text'],['extra_vars','Variables JSON','textarea'],['check','Mode --check','checkbox'],['credential_id','Identifiant SSH du runner','credential']],
  proxmox:[['datacenter_id','Datacenter déclaré','datacenter'],['action','Opération','select:inventory|start|shutdown|reboot'],['node','Nœud cible (actions uniquement)','text'],['vmid','VMID (actions uniquement)','number'],['approved','Autoriser explicitement cette action','checkbox']],
   data:[['action','Opération Data','select:json_select|json_pretty|csv_to_json|json_to_csv'],['input','Texte JSON/CSV ou {{ steps.ID.output }}','textarea'],['path','Chemin JSON simple (ex. items.0.name)','text'],['delimiter','Séparateur CSV','select:comma|semicolon|tab']],
@@ -1399,11 +1399,11 @@ function matrixMessageField(value,format){
  return '<div class="field full matrix-composer"><span>Message (variables possibles)</span>'
  +'<div class="matrix-toolbar" data-matrix-rich '+(rich?'':'hidden')+' role="group" aria-label="Mise en forme Matrix">'
  +tools.map(([key,label,help])=>'<button type="button" class="btn tiny" data-action="matrix-format" data-value="'+key+'" title="'+e(help)+'" aria-label="'+e(help)+'">'+label+'</button>').join('')
- +'<button type="button" class="btn tiny" data-action="matrix-template">Modèle de notification</button></div>'
+ +'<button type="button" class="btn tiny" data-action="matrix-template">Modèle de notification</button><button type="button" class="btn tiny" data-action="matrix-links">🔗 Liens workflow / exécution</button></div>'
  +'<div class="matrix-toolbar matrix-emojis" role="group" aria-label="Insérer un emoji">'+emojis.map(v=>'<button type="button" class="btn tiny" data-action="matrix-emoji" data-value="'+e(v)+'" aria-label="Insérer '+e(v)+'">'+e(v)+'</button>').join('')+'</div>'
  +'<textarea name="cfg_message" rows="8" maxlength="15000" placeholder="Saisir le message Matrix...">'+e(value)+'</textarea>'
- +'<p class="hint">Variables : <code>{{ run.id }}</code>, <code>{{ var.nom }}</code>, <code>{{ steps.ID.output }}</code>, <code>{{ steps.ID.status }}</code>. Les sauts de ligne et les emojis sont conservés.</p>'
- +'<div class="matrix-preview-tools" data-matrix-rich '+(rich?'':'hidden')+'><button type="button" class="btn tiny" data-action="matrix-preview">👁 Aperçu du message</button><span class="hint">Aperçu sans envoi ; variables non résolues.</span></div>'
+ +'<p class="hint">Variables : <code>{{ run.id }}</code>, <code>{{ run.url }}</code>, <code>{{ job.id }}</code>, <code>{{ job.url }}</code>, <code>{{ var.nom }}</code>, <code>{{ steps.ID.output }}</code>, <code>{{ steps.ID.status }}</code>. Les sauts de ligne et les emojis sont conservés.</p>'
+ +'<div class="matrix-preview-tools" data-matrix-rich '+(rich?'':'hidden')+'><button type="button" class="btn tiny" data-action="matrix-preview">👁 Aperçu du message</button><span class="hint">Aperçu sans envoi ; liens d’exemple, autres variables non résolues.</span></div>'
  +'<div class="matrix-preview" aria-live="polite" hidden></div></div>';
 }
 function updateMatrixMode(){
@@ -1420,7 +1420,13 @@ function matrixInsert(action,value){
  else if(action==='matrix-template'){
   if(box.value.trim()&&!confirm('Remplacer le message par le modèle de notification ?'))return;
   start=0;end=box.value.length;
-  insert='✅ **Exécution terminée**\n**Exécution :** #{{ run.id }}\n**Statut :** SUCCESS\n\n🔗 [Lien vers la console](https://tasks.example.org)';
+  insert='✅ **Exécution terminée**\n**Exécution :** [#{{ run.id }}]({{ run.url }})\n**Statut :** SUCCESS\n\n🔗 [Logs de l’exécution]({{ run.url }})\n📁 [Lien du workflow]({{ job.url }})';
+ }else if(action==='matrix-links'){
+  start=0;end=box.value.length;
+  insert=box.value.replace(/^(\*\*Exécution :\*\* *)#\{\{\s*run\.id\s*\}\}[ \t]*$/m,'$1[#{{ run.id }}]({{ run.url }})').trimEnd();
+  if(!/\]\(\{\{\s*run\.url\s*\}\}\)/.test(insert))insert+='\n\n🔗 [Logs de l’exécution]({{ run.url }})';
+  if(!/\]\(\{\{\s*(?:job|workflow)\.url\s*\}\}\)/.test(insert))insert+='\n📁 [Lien du workflow]({{ job.url }})';
+  insert=insert.trimStart();
  }else{
   const tick=String.fromCharCode(96);
   const wrappers={bold:['**','**','texte'],italic:['_','_','texte'],strike:['~~','~~','texte'],code:[tick,tick,'code'],link:['[','](https://example.org)','Lien']};
@@ -1470,6 +1476,7 @@ function stepConfigFields(step){
   return true;
  }).map(([key,label,type])=>{
   const value=step.config?.[key]??'';
+  if(type==='matrix-console')return '<div class="field full"><span>'+e(label)+'</span><input name="cfg_console_url" value="'+e(value||(location.protocol==='https:'?location.origin:''))+'" placeholder="https://tasks.example.org"><p class="hint">URL de cette instance. Si vide, utilise l’URL configurée dans les paramètres de connexion des agents. Stockée uniquement dans le workflow.</p></div>';
   if(type==='matrix-format')return selectField(label,'cfg_'+key,[['plain','Texte simple'],['markdown','Texte enrichi (Markdown)']],value||'plain');
   if(type==='matrix-message')return matrixMessageField(value,step.config?.message_format);
   if(type==='textarea')return '<div class="field full"><span>'+e(label)+'</span><textarea name="cfg_'+e(key)+'">'+e(value)+'</textarea></div>';
@@ -1575,7 +1582,7 @@ async function hydrateAdmins(){if(!roleAdmin())return;try{if(state.page==='users
 function bindLocal(){hydrateAdmins();if(state.page==='ldap')hydrateLDAP();if(state.page==='agents')scheduleAgentBatchPoll()}
 async function refresh(){await load();if(state.page==='runs'){if(document.activeElement?.name?.startsWith('run_'))return;await loadRunPage()}else render()}
 async function handleClick(ev){const b=ev.target.closest('[data-action], [data-page]');if(!b)return;const a=b.dataset.action||'page',id=Number(b.dataset.id);try{if(a==='overview-tab'){state.dashboardTab=b.dataset.value||'tasks';render();return}
- if(['matrix-format','matrix-emoji','matrix-template'].includes(a)){matrixInsert(a,b.dataset.value);return}
+ if(['matrix-format','matrix-emoji','matrix-template','matrix-links'].includes(a)){matrixInsert(a,b.dataset.value);return}
  if(a==='matrix-preview'){await previewMatrix();return}
  if(a==='graph-zoom-in'){graphZoomTo((state.graphZoom||1)*1.25);return}
  if(a==='graph-zoom-out'){graphZoomTo((state.graphZoom||1)/1.25);return}
@@ -1664,7 +1671,7 @@ async function handleClick(ev){const b=ev.target.closest('[data-action], [data-p
    if(target)target.innerHTML='<span class="status success">Test réussi</span> '+e(result.message)+' · '+result.group_sample_count+' groupe(s) échantillonnés'+(result.user_tested?' · Utilisateur '+(result.user_found?'trouvé':'introuvable'):'');
   }catch(ex){if(target)target.innerHTML='<div class="notice error">'+e(ex.message)+'</div>'}return
  }
- if(a==='page'){showPage(b.dataset.page);return}if(a==='agent-deploy-form'){agentDeployForm();return}
+ if(a==='page'){clearDeepLink();showPage(b.dataset.page);return}if(a==='agent-deploy-form'){agentDeployForm();return}
  if(a==='agent-deploy-bulk-form'){agentBulkDeployForm();return}
  if(a==='agent-update'){openAgentUpdateForm([id]);return}
  if(a==='agent-update-all'){
@@ -1971,8 +1978,28 @@ async function handleSubmit(ev){
    await refresh();showPage('datacenters');
   }catch(ex){toast(ex.message,false);if(submit)submit.disabled=false}
   return
- }if(ev.target.id==='loginForm'){ev.preventDefault();const form=new FormData(ev.target);$('#authError').textContent='';try{await api('/login','POST',{username:form.get('username'),password:form.get('password')});const r=await api('/me');state.user=r.user;$('#auth').hidden=true;$('#application').hidden=false;$('#userAvatar').textContent=initials();$('#adminNav').hidden=!roleAdmin();if(!roleAdmin())$$('.side-admin').forEach(x=>x.hidden=true);await refresh();showPage('dashboard')}catch(ex){$('#authError').textContent=ex.message}}else if(ev.target.id==='credentialForm'){ev.preventDefault();const f=new FormData(ev.target);const payload={};for(const k of ['username','password','token','private_key','passphrase'])if(f.get(k)?.trim())payload[k]=f.get(k);try{await api('/credentials','POST',{name:f.get('name'),kind:f.get('kind'),payload});closeModal();toast('Secret chiffré et enregistré');await refresh()}catch(ex){toast(ex.message,false)}}}
+ }if(ev.target.id==='loginForm'){ev.preventDefault();const form=new FormData(ev.target);$('#authError').textContent='';try{await api('/login','POST',{username:form.get('username'),password:form.get('password')});const r=await api('/me');state.user=r.user;$('#auth').hidden=true;$('#application').hidden=false;$('#userAvatar').textContent=initials();$('#adminNav').hidden=!roleAdmin();if(!roleAdmin())$$('.side-admin').forEach(x=>x.hidden=true);await refresh();await openStartupLocation()}catch(ex){$('#authError').textContent=ex.message}}else if(ev.target.id==='credentialForm'){ev.preventDefault();const f=new FormData(ev.target);const payload={};for(const k of ['username','password','token','private_key','passphrase'])if(f.get(k)?.trim())payload[k]=f.get(k);try{await api('/credentials','POST',{name:f.get('name'),kind:f.get('kind'),payload});closeModal();toast('Secret chiffré et enregistré');await refresh()}catch(ex){toast(ex.message,false)}}}
 function initTheme(){let theme=localStorage.getItem('origami-theme')||'dark';document.body.className='theme-'+theme;$('#themeToggle').textContent={dark:'☾',light:'☀',cyber:'✧'}[theme]||'☾'}
+function parseDeepLink(hash){
+ const match=/^#\/(runs|jobs)\/([1-9]\d{0,14})$/.exec(hash||'');
+ return match?{kind:match[1],id:Number(match[2])}:null;
+}
+function clearDeepLink(){
+ if(parseDeepLink(window.location.hash))history.replaceState(null,'','/'+window.location.search);
+}
+async function openStartupLocation(){
+ const target=parseDeepLink(window.location.hash);
+ if(!target){showPage('dashboard');return;}
+ if(target.kind==='runs'){
+  showPage('runs');await openRun(target.id);return;
+ }
+ showPage('jobs');
+ const job=state.jobs.find(j=>j.id===target.id);
+ if(!job){toast('Workflow introuvable ou accès refusé',false);return;}
+ if(job.permissions.edit){openEditor(job.id);return;}
+ const body='<p>'+e(job.description||'Aucune description')+'</p><p class="hint">Dossier : '+e(job.folder)+' · '+(job.enabled?'Actif':'Désactivé')+'</p><h3>Étapes</h3><ol>'+job.steps_json.map(s=>'<li>'+e(s.name)+' · '+e(kindLabel[s.type]||s.type)+'</li>').join('')+'</ol>';
+ modal('Workflow #'+job.id+' — '+e(job.name),body,'<button class="btn primary" data-action="modal-close">Fermer</button>',true);
+}
 async function bootstrap(){document.addEventListener('submit',handleSubmit);
  document.addEventListener('pointerdown',graphPanStart);
  document.addEventListener('pointermove',graphPanMove);
@@ -1983,7 +2010,7 @@ async function bootstrap(){document.addEventListener('submit',handleSubmit);
   ev.preventDefault();
   graphZoomTo((state.graphZoom||1)*(ev.deltaY>0?0.9:1.1),ev.clientX,ev.clientY);
  },{passive:false});
-try{initTheme();decorateSidebar()}catch(ex){console.error('OrigamiTasks initialisation:',ex)}try{const r=await api('/me');state.user=r.user;$('#auth').hidden=true;$('#application').hidden=false;$('#adminNav').hidden=!roleAdmin();if(!roleAdmin())$$('.side-admin').forEach(x=>x.hidden=true);$('#userAvatar').textContent=initials();await load();showPage('dashboard')}catch{$('#auth').hidden=false;$('#application').hidden=true}document.addEventListener('click',handleClick);document.addEventListener('input',ev=>{
+try{initTheme();decorateSidebar()}catch(ex){console.error('OrigamiTasks initialisation:',ex)}try{const r=await api('/me');state.user=r.user;$('#auth').hidden=true;$('#application').hidden=false;$('#adminNav').hidden=!roleAdmin();if(!roleAdmin())$$('.side-admin').forEach(x=>x.hidden=true);$('#userAvatar').textContent=initials();await load();await openStartupLocation()}catch{$('#auth').hidden=false;$('#application').hidden=true}window.addEventListener('hashchange',()=>{if(state.user&&parseDeepLink(window.location.hash))openStartupLocation().catch(ex=>toast(ex.message,false))});document.addEventListener('click',handleClick);document.addEventListener('input',ev=>{
  if(ev.target.name==='cfg_message'){const preview=$('.modal .matrix-preview');if(preview){preview.hidden=true;preview.textContent='';}}
  if(ev.target.id==='credentialSearch'){state.credentialSearch=ev.target.value;filterCredentialRows()}
  if(ev.target.matches('#credentialTestForm [name="manual_host"]')){
@@ -2039,5 +2066,5 @@ try{initTheme();decorateSidebar()}catch(ex){console.error('OrigamiTasks initiali
   d.descending=document.getElementById('proxmoxResourceDirection').value==='desc';
   d.page=0;renderProxmoxDiscoveryResults();
  }
- if(ev.target.name==='dc_auth_mode'&&ev.target.closest('#datacenterForm'))updateProxmoxAuthFields();if(ev.target.name==='job_schedule_mode')showScheduleMode();if(ev.target.name==='step_type'&&state.editor){const s=state.editor.steps_json[state.selectedStep];const newType=ev.target.value;if(s.type!==newType){captureEditor();s.config=CONNECTION_STEP_TYPES[newType]?{connection_mode:'vault'}:{};s.type=newType;renderEditor()}}});$('#themeToggle').addEventListener('click',()=>{const themes=['dark','light','cyber'],current=document.body.className.replace('theme-',''),next=themes[(themes.indexOf(current)+1)%themes.length];localStorage.setItem('origami-theme',next);initTheme()});$('#logoutBtn').addEventListener('click',async()=>{try{await api('/logout','POST')}catch{}state.user=null;$('#application').hidden=true;$('#auth').hidden=false;$('#loginForm').reset();showPage('dashboard')});$('#globalSearch').addEventListener('input',ev=>{state.query=ev.target.value;if(state.page!=='jobs'&&state.query)showPage('jobs');else if(state.page==='jobs')render()});$('#menuToggle').addEventListener('click',()=>$('.sidebar').classList.toggle('visible'));document.addEventListener('keydown',ev=>{if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='k'){ev.preventDefault();$('#globalSearch').focus()}if(ev.key==='Escape'&&document.getElementById('groupLayer')){closeLayer('groupLayer');renderEditor()}else if(ev.key==='Escape'&&document.getElementById('credentialLayer'))closeLayer('credentialLayer');else if(ev.key==='Escape'&&document.getElementById('folderLayer'))closeLayer('folderLayer');else if(ev.key==='Escape'&&$('.modal-overlay'))closeModal()});setInterval(async()=>{if(!state.user||$('.modal-overlay'))return;if(['dashboard','runs','jobs'].includes(state.page)){try{await refresh()}catch{}}},7000)}
+ if(ev.target.name==='dc_auth_mode'&&ev.target.closest('#datacenterForm'))updateProxmoxAuthFields();if(ev.target.name==='job_schedule_mode')showScheduleMode();if(ev.target.name==='step_type'&&state.editor){const s=state.editor.steps_json[state.selectedStep];const newType=ev.target.value;if(s.type!==newType){captureEditor();s.config=CONNECTION_STEP_TYPES[newType]?{connection_mode:'vault'}:{};s.type=newType;renderEditor()}}});$('#themeToggle').addEventListener('click',()=>{const themes=['dark','light','cyber'],current=document.body.className.replace('theme-',''),next=themes[(themes.indexOf(current)+1)%themes.length];localStorage.setItem('origami-theme',next);initTheme()});$('#logoutBtn').addEventListener('click',async()=>{try{await api('/logout','POST')}catch{}state.user=null;$('#application').hidden=true;$('#auth').hidden=false;$('#loginForm').reset();clearDeepLink();showPage('dashboard')});$('#globalSearch').addEventListener('input',ev=>{state.query=ev.target.value;if(state.page!=='jobs'&&state.query)showPage('jobs');else if(state.page==='jobs')render()});$('#menuToggle').addEventListener('click',()=>$('.sidebar').classList.toggle('visible'));document.addEventListener('keydown',ev=>{if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='k'){ev.preventDefault();$('#globalSearch').focus()}if(ev.key==='Escape'&&document.getElementById('groupLayer')){closeLayer('groupLayer');renderEditor()}else if(ev.key==='Escape'&&document.getElementById('credentialLayer'))closeLayer('credentialLayer');else if(ev.key==='Escape'&&document.getElementById('folderLayer'))closeLayer('folderLayer');else if(ev.key==='Escape'&&$('.modal-overlay'))closeModal()});setInterval(async()=>{if(!state.user||$('.modal-overlay'))return;if(['dashboard','runs','jobs'].includes(state.page)){try{await refresh()}catch{}}},7000)}
 bootstrap();

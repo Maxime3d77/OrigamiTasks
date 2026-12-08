@@ -12,7 +12,7 @@ assert.match(html,/<form id="loginForm" method="post" action="\/api\/login"/);
 assert(!html.includes('<form id="loginForm"><label>'));
 assert(html.indexOf('/assets/login.js')<html.indexOf('/assets/app.js'));
 
-async function runScenario(response){
+async function runScenario(response,hash=''){
   let handler,request,navigated, prevented=false,stopped=false, reset=false;
   const error={textContent:''},button={disabled:false};
   const form={
@@ -25,7 +25,7 @@ async function runScenario(response){
   };
   const document={getElementById(id){return id==='loginForm'?form:id==='authError'?error:null}};
   const fetch=async(url,options)=>{request={url,options};return response};
-  const window={location:{replace(url){navigated=url}}};
+  const window={location:{hash,replace(url){navigated=url}}};
   vm.runInNewContext(script,{document,fetch,window});
   assert.equal(typeof handler,'function');
   await handler({preventDefault(){prevented=true},stopPropagation(){stopped=true}});
@@ -44,6 +44,12 @@ async function runScenario(response){
   const success=await runScenario({ok:true,status:200,json:async()=>({user:{role:'admin'}})});
   assert.equal(success.navigated,'/');
   assert(success.reset);
+  for(const hash of ['#/runs/123','#/jobs/42']){
+    const routed=await runScenario({ok:true,status:200,json:async()=>({})},hash);
+    assert.equal(routed.navigated,'/'+hash);
+  }
+  const rejected=await runScenario({ok:true,status:200,json:async()=>({})},'#/runs/123?token=bad');
+  assert.equal(rejected.navigated,'/');
   const failure=await runScenario({ok:false,status:401,json:async()=>({detail:'Identifiants incorrects'})});
   assert.equal(failure.navigated,undefined);
   assert.equal(failure.error,'Identifiants incorrects');

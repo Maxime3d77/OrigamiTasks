@@ -28,8 +28,9 @@
         throw new Error(typeof result.detail==='string'?result.detail:'Erreur de connexion (HTTP '+response.status+')');
       }
       form.reset();
-      // Navigate to a clean origin URL, never carrying form fields in the query.
-      window.location.replace('/');
+      // Preserve only an allowlisted local resource route, never query/form fields.
+      const hash=window.location.hash||'';
+      window.location.replace(/^#\/(runs|jobs)\/[1-9]\d{0,14}$/.test(hash)?'/'+hash:'/');
     }catch(ex){
       if(error)error.textContent=ex.message||'Connexion impossible';
     }finally{

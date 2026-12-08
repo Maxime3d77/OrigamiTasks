@@ -32,14 +32,14 @@ def evaluate_condition(rule, ctx):
     return False
 
 
-def run_graph(steps, run_id, step_exec=executor.execute, variables=None):
+def run_graph(steps, run_id, step_exec=executor.execute, variables=None, job_id=None):
     """Return terminal status. Loops cap at 200 transitions to prevent accidents."""
     if not steps:
         return 'success', ''
     lookup = {s['id']: s for s in steps}
     order = [s['id'] for s in steps]
     failure_targets = {s.get('on_failure') for s in steps}
-    ctx = {'run_id': run_id, 'steps': {}, 'last': {}, 'variables': dict(variables or {})}
+    ctx = {'run_id': run_id, 'job_id': job_id, 'steps': {}, 'last': {}, 'variables': dict(variables or {})}
     current = order[0]
     for _ in range(200):
         if current in ('END', None):
@@ -113,7 +113,7 @@ def take():
 def process(run):
     try:
         steps = json.loads(run['steps_snapshot'])
-        status, error = run_graph(steps, run['id'],variables=json.loads(run.get('variables_json') or '{}'))
+        status, error = run_graph(steps, run['id'],variables=json.loads(run.get('variables_json') or '{}'),job_id=run.get('job_id'))
     except Exception as exc:
         status,error = 'failed',f'Erreur moteur: {type(exc).__name__}'
     with db.session() as con:

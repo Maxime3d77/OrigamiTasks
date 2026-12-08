@@ -17,11 +17,14 @@ Exemple :
 
 ```markdown
 ✅ **Exécution terminée**
-**Exécution :** #{{ run.id }}
+**Exécution :** [#{{ run.id }}]({{ run.url }})
 **Statut :** SUCCESS
 
-🔗 [Console](https://tasks.example.org)
+🔗 [Logs de l’exécution]({{ run.url }})
+📁 [Workflow]({{ job.url }})
 ```
+
+Les liens directs utilisent `{{ run.url }}` et `{{ job.url }}` (alias `{{ workflow.url }}`). Ils utilisent l’URL HTTPS de la console renseignée dans la tâche Matrix, ou celle des paramètres de connexion des agents. Le lien d’exécution ouvre le journal correspondant ; le lien workflow ouvre l’éditeur si autorisé, sinon une fiche en lecture seule. La connexion et les droits habituels restent requis. Les anciens messages peuvent être complétés avec le bouton **Liens workflow / exécution**.
 
 Le format simple reste celui des workflows existants. L'envoi enrichi utilise `org.matrix.custom.html` avec une alternative texte ; le HTML brut et les images Markdown ne sont pas rendus. Les variables de workflow restent disponibles. Le rendu peut varier selon le client Matrix.
 

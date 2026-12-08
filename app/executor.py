@@ -13,7 +13,7 @@ import time
 from email.message import EmailMessage
 from pathlib import Path
 import httpx
-from . import db, config, security, integrations, agents, directory, connections, ldap_settings, ssh_inventory, data_tasks
+from . import db, config, security, integrations, agents, directory, connections, ldap_settings, ssh_inventory, data_tasks, deep_links
 
 
 class StepError(Exception):
@@ -60,6 +60,16 @@ def interpolate(text, ctx):
         key = match.group(1).strip()
         if key == 'run.id':
             return str(ctx['run_id'])
+        if key in ('job.id', 'workflow.id'):
+            return str(ctx.get('job_id') or '')
+        if key in ('run.url', 'job.url', 'workflow.url'):
+            try:
+                return deep_links.resource_url(
+                    'runs' if key == 'run.url' else 'jobs',
+                    ctx.get('run_id') if key == 'run.url' else ctx.get('job_id'),
+                    ctx.get('console_url'))
+            except ValueError as exc:
+                raise StepError(str(exc)) from None
         if key.startswith('var.'):
             return str(ctx['variables'].get(key[4:], ''))
         if key.startswith('steps.'):
@@ -171,7 +181,10 @@ def _ssh(command, opts, cred, timeout):
 
 def execute(step, ctx):
     typ = step.get('type')
-    opts = expand(step.get('config') or {}, ctx)
+    raw = step.get('config') or {}
+    if typ == 'matrix' and raw.get('console_url'):
+        ctx = dict(ctx, console_url=raw['console_url'])
+    opts = expand(raw, ctx)
     mode = opts.get('connection_mode')
     if mode not in (None, 'manual', 'vault'):
         raise StepError('Mode de connexion invalide')
