@@ -231,7 +231,7 @@ def initialize():
         # Never silently replay a claimed remote action after a server restart.
         con.execute("UPDATE agent_tasks SET status='interrupted', lease_hash=NULL WHERE status IN ('queued','claimed')")
         # On restart, a process killed mid-execution must not silently re-run side effects.
-        con.execute("UPDATE runs SET status='interrupted', finished_at=?, error='Service redémarré pendant l’exécution' WHERE status='running'", (now(),))
+        con.execute("UPDATE runs SET status='interrupted', finished_at=?, error='Service redémarré pendant l’exécution' WHERE status IN ('running','cancelling')", (now(),))
 
 
 def audit(actor, action, target, detail=''):

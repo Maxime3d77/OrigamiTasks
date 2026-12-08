@@ -1036,6 +1036,29 @@ def read_run(run_id:int,request:Request, preview:bool=False):
     return dict(run,steps=[dict(s) for s in steps])
 
 
+@app.post('/api/runs/{run_id}/cancel')
+def cancel_run(run_id:int,request:Request):
+    user=security.require(request,role='operator',mutate=True)
+    with db.session() as con:
+        con.execute('BEGIN IMMEDIATE')
+        run=con.execute('SELECT job_id,status FROM runs WHERE id=?',(run_id,)).fetchone()
+        if not run: raise HTTPException(404,'Exécution introuvable')
+        job=con.execute('SELECT id,acl_json FROM jobs WHERE id=?',(run['job_id'],)).fetchone()
+        if user['role']!='admin' and (not job or not security.can_job(user,db.obj(job,'acl_json'),'run')):
+            raise HTTPException(403,'Arrêt non autorisé')
+        status=run['status']
+        if status=='queued':
+            status='cancelled'
+            con.execute("UPDATE runs SET status=?,finished_at=?,error=? WHERE id=?",(status,db.now(),'Annulation avant lancement',run_id))
+        elif status=='running':
+            status='cancelling'
+            con.execute("UPDATE runs SET status=? WHERE id=?",(status,run_id))
+        elif status not in ('cancelling','cancelled'):
+            raise HTTPException(409,'Exécution déjà terminée')
+    db.audit(user['username'],'run.cancel',run_id,status)
+    return {'status':status}
+
+
 @app.get('/api/runs/{run_id}/live')
 def read_live_run(run_id:int,request:Request):
     from . import live_logs
@@ -1046,7 +1069,7 @@ def read_live_run(run_id:int,request:Request):
         job=con.execute('SELECT id,acl_json FROM jobs WHERE id=?',(run['job_id'],)).fetchone()
         if user['role']!='admin' and (not job or not security.can_job(user,db.obj(job,'acl_json'),'view')):
             raise HTTPException(403,'Accès refusé')
-    return {'status':run['status'],'active':live_logs.snapshot(run_id) if run['status']=='running' else None}
+    return {'status':run['status'],'active':live_logs.snapshot(run_id) if run['status'] in ('running','cancelling') else None}
 
 
 @app.get('/api/runs/{run_id}/steps/{step_run_id}/log')

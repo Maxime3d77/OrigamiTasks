@@ -23,6 +23,7 @@ def preview_message(message):
     # Fictional URLs only: preview never reads or sends a real run link.
     targets = {'run.url':'https://tasks.example.org/#/runs/123',
                'job.url':'https://tasks.example.org/#/jobs/42',
-               'workflow.url':'https://tasks.example.org/#/jobs/42'}
-    return re.sub(r'\{\{\s*(run\.url|job\.url|workflow\.url)\s*\}\}',
+               'workflow.url':'https://tasks.example.org/#/jobs/42',
+               'run.duration':'03 min 24 s','run.duration_seconds':'204'}
+    return re.sub(r'\{\{\s*(run\.url|job\.url|workflow\.url|run\.duration_seconds|run\.duration)\s*\}\}',
                   lambda match: targets[match.group(1)], message)

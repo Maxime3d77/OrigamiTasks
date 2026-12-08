@@ -32,16 +32,21 @@ def evaluate_condition(rule, ctx):
     return False
 
 
-def run_graph(steps, run_id, step_exec=executor.execute, variables=None, job_id=None):
+def run_graph(steps, run_id, step_exec=executor.execute, variables=None, job_id=None, cancel_check=None):
     """Return terminal status. Loops cap at 200 transitions to prevent accidents."""
+    cancelled=cancel_check or (lambda:False)
+    if cancelled():
+        return 'cancelled','Annulation demandée avant lancement'
     if not steps:
         return 'success', ''
     lookup = {s['id']: s for s in steps}
     order = [s['id'] for s in steps]
     failure_targets = {s.get('on_failure') for s in steps}
-    ctx = {'run_id': run_id, 'job_id': job_id, 'work_status': 'running', 'steps': {}, 'last': {}, 'variables': dict(variables or {})}
+    ctx = {'run_id': run_id, 'job_id': job_id, 'work_status': 'running', 'started_monotonic': time.monotonic(), 'cancel_check': cancel_check, 'steps': {}, 'last': {}, 'variables': dict(variables or {})}
     current = order[0]
     for _ in range(200):
+        if cancelled():
+            return 'cancelled','Annulation demandée : aucune nouvelle étape lancée'
         if current in ('END', None):
             return 'success', ''
         if current == 'FAIL':
@@ -60,6 +65,8 @@ def run_graph(steps, run_id, step_exec=executor.execute, variables=None, job_id=
         attempts = min(max(int(step.get('retries',0)), 0), 5) + 1
         result = None
         for attempt in range(1, attempts+1):
+            if cancelled():
+                return 'cancelled','Annulation demandée : aucune nouvelle tentative lancée'
             start = db.now()
             live_finish = None
             attempt_ctx = ctx
@@ -73,15 +80,23 @@ def run_graph(steps, run_id, step_exec=executor.execute, variables=None, job_id=
             except Exception as exc:
                 # No tracebacks containing potential credential payloads in task output.
                 result = {'status':'failed','exit_code':1,'output':f'{type(exc).__name__}: exécution impossible'}
+            stopping=cancelled()
+            if stopping:
+                result=dict(result,status='cancelled')
             try:
                 record_step(run_id, step, result['status'], result.get('exit_code'), result.get('output',''), attempt, start)
             finally:
                 if live_finish:
                     live_finish()
+            if stopping:
+                return 'cancelled','Annulation demandée : vérifier le journal et les opérations distantes déjà déclenchées'
             if result['status'] == 'success':
                 break
             if attempt < attempts:
-                time.sleep(min(max(int(step.get('retry_delay',2)),0),60))
+                deadline=time.monotonic()+min(max(int(step.get('retry_delay',2)),0),60)
+                while time.monotonic()<deadline:
+                    if cancelled(): return 'cancelled','Annulation pendant le délai de nouvelle tentative'
+                    time.sleep(min(.2,max(0,deadline-time.monotonic())))
         if result['status'] == 'success' and step.get('type') == 'set_variable':
             name = str(step.get('config',{}).get('name','')).strip()
             if name and len(name) <= 64:
@@ -126,24 +141,41 @@ def take():
 
 
 def process(run):
+    last_check=0.0
+    stopped=False
+    def cancel_check():
+        nonlocal last_check,stopped
+        now=time.monotonic()
+        if not stopped and now-last_check>=.2:
+            with db.session() as con:
+                row=con.execute('SELECT status FROM runs WHERE id=?',(run['id'],)).fetchone()
+            stopped=not row or row['status'] in ('cancelling','cancelled')
+            last_check=now
+        return stopped
     try:
         steps = json.loads(run['steps_snapshot'])
-        status, error = run_graph(steps, run['id'],variables=json.loads(run.get('variables_json') or '{}'),job_id=run.get('job_id'))
+        status, error = run_graph(steps, run['id'],variables=json.loads(run.get('variables_json') or '{}'),job_id=run.get('job_id'),cancel_check=cancel_check)
     except Exception as exc:
         status,error = 'failed',f'Erreur moteur: {type(exc).__name__}'
     with db.session() as con:
         # Atomic finalisation + dependent enqueue: never lose or double
         # schedule a child after restart or repeated completion callbacks.
         con.execute("BEGIN IMMEDIATE")
+        row=con.execute('SELECT status FROM runs WHERE id=?',(run['id'],)).fetchone()
+        if row and row['status']=='cancelling':
+            status='cancelled'
+            error=error or 'Annulation demandée en fin d’étape'
         changed=con.execute(
             "UPDATE runs SET status=?,error=?,finished_at=? "
-            "WHERE id=? AND status='running'",
+            "WHERE id=? AND status IN ('running','cancelling')",
             (status,error,db.now(),run['id'])
         )
-        if changed.rowcount:
+        if changed.rowcount and status!='cancelled':
             dependencies.enqueue_followups(
                 con,source_run_id=run['id'],source_job_id=run['job_id'],
                 status=status)
+    if not changed.rowcount:
+        return
     db.audit('engine', 'run.finished', run['id'], status)
     # Notification delivery never changes execution status; surface SMTP errors
     # separately in the run detail and audit trail, without exposing secrets.

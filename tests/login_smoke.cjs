@@ -83,14 +83,14 @@ async function runScenario(response,hash=''){
   const composer={ $:selector=>selector.includes('cfg_message')?message:null,confirm:()=>approve,toast:msg=>{throw Error(msg)} };
   vm.createContext(composer);vm.runInContext(source.slice(templateBegin,templateEnd),composer);
   composer.matrixInsert('matrix-template');
-  const expected="✅ **Exécution terminée**\n**Exécution :** [#{{ run.id }}]({{ run.url }})\n**Statut :** {{ run.status }}\n\n🔗 [Logs de l'exécution]({{ run.url }})\n📁 [Lien du workflow]({{ job.url }})";
+  const expected="✅ **Exécution terminée**\n**Exécution :** [#{{ run.id }}]({{ run.url }})\n**Statut :** {{ run.status }}\n**Durée :** {{ run.duration }}\n\n🔗 [Logs de l'exécution]({{ run.url }})\n📁 [Lien du workflow]({{ job.url }})";
   assert.equal(message.value,expected);
   composer.matrixInsert('matrix-links');
   assert.equal(message.value,expected,'Adding links to the template must be idempotent');
   composer.matrixInsert('matrix-template','failed');
-  assert.equal(message.value,"❌ **Échec de l'exécution**\n**Exécution :** [#{{ run.id }}]({{ run.url }})\n**Statut :** {{ run.status }}\n\n🔗 [Logs de l'exécution]({{ run.url }})\n📁 [Lien du workflow]({{ job.url }})");
+  assert.equal(message.value,"❌ **Échec de l'exécution**\n**Exécution :** [#{{ run.id }}]({{ run.url }})\n**Statut :** {{ run.status }}\n**Durée :** {{ run.duration }}\n\n🔗 [Logs de l'exécution]({{ run.url }})\n📁 [Lien du workflow]({{ job.url }})");
   composer.matrixInsert('matrix-links');
-  assert.equal(message.value,"❌ **Échec de l'exécution**\n**Exécution :** [#{{ run.id }}]({{ run.url }})\n**Statut :** {{ run.status }}\n\n🔗 [Logs de l'exécution]({{ run.url }})\n📁 [Lien du workflow]({{ job.url }})");
+  assert.equal(message.value,"❌ **Échec de l'exécution**\n**Exécution :** [#{{ run.id }}]({{ run.url }})\n**Statut :** {{ run.status }}\n**Durée :** {{ run.duration }}\n\n🔗 [Logs de l'exécution]({{ run.url }})\n📁 [Lien du workflow]({{ job.url }})");
   approve=false;message.value='custom message';composer.matrixInsert('matrix-template');
   assert.equal(message.value,'custom message');
 

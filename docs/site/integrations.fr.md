@@ -19,6 +19,7 @@ Exemple :
 ✅ **Exécution terminée**
 **Exécution :** [#{{ run.id }}]({{ run.url }})
 **Statut :** {{ run.status }}
+**Durée :** {{ run.duration }}
 
 🔗 [Logs de l’exécution]({{ run.url }})
 📁 [Workflow]({{ job.url }})
@@ -60,3 +61,5 @@ Les appels HTTP REST acceptent en-têtes, bearer token et corps. FTP est chiffr�
 Voir [Proxmox et reprise d'activité](proxmox.md) pour la découverte, les autorisations et la réplication.
 
 La destination Matrix est autorisée **par connexion administrée** : le token ne sera jamais utilisé vers un homeserver différent, même si une tâche tente de surcharger son URL. Seules les origines HTTPS racine sont acceptées (sans chemin, paramètres ou identifiants dans l'URL). Les adresses locales/spéciales et les redirections sont refusées. Ports TLS autorisés : 443, 8443 et 8448.
+
+La variable `{{ run.duration }}` indique la durée écoulée depuis le début du workflow, hors attente dans la file et avant l’envoi Matrix ; `{{ run.duration_seconds }}` donne le nombre de secondes. Le bouton Arrêter (droits d’exécution requis) annule les tâches en attente ou demande l’arrêt des tâches actives. Pour Ansible, le runner Linux doit disposer de `python3` : le processus de cette invocation est isolé et reçoit TERM puis KILL. Les autres types attendent la fin de l’étape active. Aucune nouvelle étape, tentative ou dépendance n’est lancée après annulation ; les modifications déjà effectuées ne sont pas annulées et les commandes distantes peuvent continuer. Vérifier le journal et le runner si l’arrêt distant n’est pas confirmé.

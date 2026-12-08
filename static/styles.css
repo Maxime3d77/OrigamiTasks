@@ -334,3 +334,5 @@
 .matrix-variable-row strong{font-size:13px;font-weight:650}.matrix-variable-row code{font-size:10px;color:var(--muted);overflow-wrap:anywhere}
 .matrix-variable-advanced{margin:8px 0}.matrix-variable-advanced summary{display:block;color:var(--text);border:0}.matrix-variable-advanced details{margin-left:8px}
 .console-search input{flex:1;min-width:120px;max-width:480px}.step-log pre[data-console-output],.run-live-output{background:#15171b;color:#e4e6eb;white-space:pre-wrap;overflow-wrap:anywhere;max-height:460px;overflow:auto}
+
+.status.cancelling{color:var(--yellow)}.status.cancelled{color:var(--muted)}

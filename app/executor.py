@@ -13,7 +13,7 @@ import time
 from email.message import EmailMessage
 from pathlib import Path
 import httpx
-from . import db, config, security, integrations, agents, directory, connections, ldap_settings, ssh_inventory, data_tasks, deep_links, console_logs, live_logs
+from . import db, config, security, integrations, agents, directory, connections, ldap_settings, ssh_inventory, data_tasks, deep_links, console_logs, live_logs, cancellation
 
 
 class StepError(Exception):
@@ -60,6 +60,9 @@ def interpolate(text, ctx):
         key = match.group(1).strip()
         if key == 'run.id':
             return str(ctx['run_id'])
+        if key in ('run.duration','run.duration_seconds'):
+            seconds=cancellation.elapsed(ctx.get('started_monotonic'))
+            return str(seconds) if key.endswith('_seconds') else cancellation.duration(seconds)
         if key == 'run.status':
             # Notifications happen inside the graph, before finalisation.
             return str(ctx.get('work_status') or 'running').upper()
@@ -157,7 +160,13 @@ def _ssh(command, opts, cred, timeout):
             raise StepError("Authentification SSH refusée par le serveur") from None
         if command is None:
             return client, None
-        _, stdout, stderr = client.exec_command(command, timeout=timeout)
+        cancel=opts.get('_cancel_check')
+        controlled=opts.get('_ansible_console') is True and callable(cancel)
+        if callable(cancel) and cancel():
+            raise StepError('Annulation avant lancement de la commande',code=130)
+        if controlled:
+            command=cancellation.remote_command(command)
+        stdin, stdout, stderr = client.exec_command(command, timeout=timeout)
         # Paramiko ChannelFile.read may block when output is huge; use a polling loop.
         ch = stdout.channel
         # Ansible can emit megabytes. Keep its tail and merge SSH streams in
@@ -177,8 +186,20 @@ def _ssh(command, opts, cred, timeout):
         chunks, errors = [], []
         start = time.monotonic()
         budget = config.MAX_LOG_BYTES * 4
+        cancel_sent=None
         while not ch.exit_status_ready() or ch.recv_ready() or ch.recv_stderr_ready():
-            if time.monotonic() - start > timeout:
+            if controlled and cancel_sent is None and cancel():
+                cancel_sent=time.monotonic()
+                try:
+                    ch.sendall(b'cancel\n')
+                except Exception:
+                    flush()
+                    raise StepError('Arrêt distant non confirmé',output=scrub(capture.text()+'\nArrêt distant non confirmé : vérifier le runner',cred,config.MAX_ANSIBLE_LOG_BYTES),code=130) from None
+            if cancel_sent is not None and time.monotonic()-cancel_sent>8:
+                flush()
+                ch.close()
+                raise StepError('Arrêt distant non confirmé',output=scrub(capture.text()+'\nArrêt distant non confirmé : vérifier le runner',cred,config.MAX_ANSIBLE_LOG_BYTES),code=130)
+            if cancel_sent is None and time.monotonic() - start > timeout:
                 ch.close()
                 message=f'SSH : délai dépassé ({timeout}s)'
                 if extended:
@@ -198,6 +219,9 @@ def _ssh(command, opts, cred, timeout):
         code = ch.recv_exit_status()
         if extended:
             flush()
+            if cancel_sent is not None:
+                message='Arrêt du groupe Ansible demandé et confirmé par le runner' if code==130 else 'Arrêt distant non confirmé (code '+str(code)+') : vérifier le runner'
+                raise StepError(message,output=scrub(capture.text()+'\n'+message,cred,config.MAX_ANSIBLE_LOG_BYTES),code=130)
             return code, capture.text()
         out = b''.join(chunks).decode(errors='replace')
         err = b''.join(errors).decode(errors='replace')
@@ -304,7 +328,7 @@ def execute(step, ctx):
             cmd = integrations.ansible_command(dict(opts,_unbuffered=True))
         except integrations.IntegrationError as exc:
             raise StepError('Ansible : '+str(exc))
-        code,output = _ssh(cmd,dict(opts,_ansible_console=True,_live_log=ctx.get('live_log')),cred,timeout)
+        code,output = _ssh(cmd,dict(opts,_ansible_console=True,_live_log=ctx.get('live_log'),_cancel_check=ctx.get('cancel_check')),cred,timeout)
     elif typ == 'proxmox':
         try:
             output=integrations.proxmox_task(opts,credential,timeout)
