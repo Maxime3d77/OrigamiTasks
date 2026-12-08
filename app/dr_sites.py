@@ -212,12 +212,12 @@ def simulate(payload, actor):
         {"name":"Réplication consistante", "pass":False,
          "detail":str(len(selected_vms))+" VM(s) sélectionnées ; aucune copie REP_ "
                   "cohérente ou point de restauration validé"},
-        {"name":"Interdiction de redémarrage SD", "pass":False,
-         "detail":"Aucun verrou HA/onboot et stockage opposable au site SD"},
+        {"name":"Interdiction de redémarrage du site source", "pass":False,
+         "detail":"Aucun verrou HA/onboot et stockage opposable au site source"},
     ]
     conclusions={
         "cluster_down":"Panne du cluster simulée : la perte de l'API ne prouve pas l'arrêt des VM.",
-        "network_partition":"Partition réseau simulée : SD peut toujours écrire ; risque de split-brain.",
+        "network_partition":"Partition réseau simulée : le site source peut toujours écrire ; risque de split-brain.",
         "console_down":"Console simulée indisponible : les agents actuels ne peuvent pas arbitrer ni recevoir de nouvelles tâches.",
     }
     result={

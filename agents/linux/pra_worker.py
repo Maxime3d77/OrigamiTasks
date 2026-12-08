@@ -2,7 +2,7 @@
 """OrigamiTasks PRA local passive guard — no VM, network or storage actions.
 
 The module is part of the same agent installation but runs as an isolated
-systemd service. It may stay alive if the OrigamiTasks console/SD site dies.
+systemd service. It may stay alive if the OrigamiTasks console/source site dies.
 It cannot promote a VM; the independent witness and fencing are future work.
 """
 import json

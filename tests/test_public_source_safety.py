@@ -34,3 +34,13 @@ def test_published_docs_and_ui_have_no_private_examples():
                  ROOT / "static" / "app.js"]:
         findings = unsafe_matches(path.read_text(encoding="utf-8"))
         assert not findings, (path, findings)
+
+
+def test_external_private_denylist(tmp_path, monkeypatch):
+    path = tmp_path / "private-terms.txt"
+    name = "Synthetic" + "Organization"
+    path.write_text(name + "\ncase:" + "XY" + "\n", encoding="utf-8")
+    monkeypatch.setenv("PUBLIC_SOURCE_PRIVATE_TERMS_FILE", str(path))
+    assert unsafe_matches(name.lower()) == [(1, "private denylist match")]
+    assert unsafe_matches("XY") == [(1, "private denylist match")]
+    assert not unsafe_matches("xy")
