@@ -27,21 +27,21 @@ def test_ssh_server_groups_fqdns_ports_and_membership_lifecycle():
         assert c.get("/api/ssh/inventory").status_code==200
         assert c.post("/api/ssh/groups",json={"name":"No CSRF"}).status_code==403
         data={"name":"CI SSH Groupe Linux","description":"Serveurs de recette",
-              "servers":["ci-server1.infra.example.org",
-                         "ci-server2.infra.example.org:2222"]}
+              "servers":["ci-server1.example.org",
+                         "ci-server2.example.org:2222"]}
         created=c.post("/api/ssh/groups",headers=h,json=data)
         assert created.status_code==200,created.text
         gid=created.json()["id"]
         inv=c.get("/api/ssh/inventory").json()
         group=next(x for x in inv["groups"] if x["id"]==gid)
         assert group["server_count"]==2
-        s1=next(x for x in inv["servers"] if x["fqdn"]=="ci-server1.infra.example.org")
-        s2=next(x for x in inv["servers"] if x["fqdn"]=="ci-server2.infra.example.org")
+        s1=next(x for x in inv["servers"] if x["fqdn"]=="ci-server1.example.org")
+        s2=next(x for x in inv["servers"] if x["fqdn"]=="ci-server2.example.org")
         assert s1["port"]==22 and s2["port"]==2222
         assert gid in s1["group_ids"] and gid in s2["group_ids"]
         second=c.post("/api/ssh/groups",headers=h,json={
             "name":"CI SSH Groupe secondaire",
-            "servers":["ci-server1.infra.example.org"]})
+            "servers":["ci-server1.example.org"]})
         assert second.status_code==200,second.text
         second_gid=second.json()["id"]
         inv=c.get("/api/ssh/inventory").json()
@@ -50,7 +50,7 @@ def test_ssh_server_groups_fqdns_ports_and_membership_lifecycle():
         update=c.put(f"/api/ssh/groups/{gid}",headers=h,json={
             "name":"CI SSH Groupe Linux (renommé)",
             "description":"Recette",
-            "servers":["ci-server2.infra.example.org:2222"]})
+            "servers":["ci-server2.example.org:2222"]})
         assert update.status_code==200,update.text
         inv=c.get("/api/ssh/inventory").json()
         assert next(x for x in inv["servers"] if x["id"]==s1["id"])["group_ids"]==[second_gid]
@@ -72,18 +72,18 @@ def test_ssh_fqdn_validation_and_immutable_server_identity():
             r=c.post("/api/ssh/servers",headers=h,json={"fqdn":bad,"port":22})
             assert r.status_code==422,(bad,r.text)
         created=c.post("/api/ssh/servers",headers=h,json={
-            "fqdn":"ci-immutable.infra.example.org","port":2022,
+            "fqdn":"ci-immutable.example.org","port":2022,
             "label":"CI recette"})
         assert created.status_code==200,created.text
         sid=created.json()["id"]
         assert c.put(f"/api/ssh/servers/{sid}",headers=h,json={
-            "fqdn":"ci-moved.infra.example.org"}).status_code==422
+            "fqdn":"ci-moved.example.org"}).status_code==422
         assert c.put(f"/api/ssh/servers/{sid}",headers=h,json={
-            "fqdn":"ci-immutable.infra.example.org","port":2222,
+            "fqdn":"ci-immutable.example.org","port":2222,
             "label":"CI Updated"}).status_code==200
         inv=c.get("/api/ssh/inventory").json()
         changed=next(x for x in inv["servers"] if x["id"]==sid)
-        assert changed["fqdn"]=="ci-immutable.infra.example.org"
+        assert changed["fqdn"]=="ci-immutable.example.org"
         assert changed["port"]==2222
         assert c.delete(f"/api/ssh/servers/{sid}",headers=h).status_code==200
     finally:
@@ -104,7 +104,7 @@ def test_hostless_ssh_identity_and_on_demand_server_test(monkeypatch):
         assert "port" not in entry["public"]
         assert "private_key" not in entry["public"]
         server=c.post("/api/ssh/servers",headers=h,json={
-            "fqdn":"ci-ssh-target.infra.example.org","port":2022})
+            "fqdn":"ci-ssh-target.example.org","port":2022})
         assert server.status_code==200,server.text
         sid=server.json()["id"]
         seen=[]
@@ -120,7 +120,7 @@ def test_hostless_ssh_identity_and_on_demand_server_test(monkeypatch):
         assert result.status_code==200,result.text
         assert result.json()["ok"]
         assert seen[0][0]=="ssh"
-        assert seen[0][1]["host"]=="ci-ssh-target.infra.example.org"
+        assert seen[0][1]["host"]=="ci-ssh-target.example.org"
         assert seen[0][1]["port"]==2022
         assert seen[0][1]["username"]=="deploy"
         assert seen[0][2]=={"check_sftp":True}
@@ -140,7 +140,7 @@ def test_ssh_inventory_target_for_workflow_and_delete_guard(monkeypatch):
     c,h=admin()
     try:
         server=c.post("/api/ssh/servers",headers=h,json={
-            "fqdn":"ci-ssh-workflow.infra.example.org","port":2023})
+            "fqdn":"ci-ssh-workflow.example.org","port":2023})
         assert server.status_code==200,server.text
         sid=server.json()["id"]
         step={"id":"ssh1","name":"Exécuter commande sur inventaire","type":"ssh",
@@ -160,7 +160,7 @@ def test_ssh_inventory_target_for_workflow_and_delete_guard(monkeypatch):
             def load_system_host_keys(self):pass
             def set_missing_host_key_policy(self,policy):pass
             def connect(self,**kwargs):
-                assert kwargs["hostname"]=="ci-ssh-workflow.infra.example.org"
+                assert kwargs["hostname"]=="ci-ssh-workflow.example.org"
                 assert kwargs["port"]==2023
                 assert kwargs["username"]=="deploy"
                 seen.append(True)
@@ -182,9 +182,9 @@ def test_ssh_inventory_target_for_workflow_and_delete_guard(monkeypatch):
 def test_legacy_ssh_credentials_with_host_still_work(monkeypatch):
     from app import connections
     legacy=connections.normalize("ssh",{
-        "host":"old-ssh.infra.example.org","port":2222,
+        "host":"old-ssh.example.org","port":2222,
         "username":"legacy","password":"legacy-secret"},is_new=True)
-    assert legacy["host"]=="old-ssh.infra.example.org" and legacy["port"]==2222
+    assert legacy["host"]=="old-ssh.example.org" and legacy["port"]==2222
     portable=connections.normalize("ssh",{
         "username":"deploy","password":"secret"},is_new=True)
     assert "host" not in portable
