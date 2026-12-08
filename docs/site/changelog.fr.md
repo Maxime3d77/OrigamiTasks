@@ -84,7 +84,7 @@
 ## 0.3.13-rc1 — 17 novembre 2026
 
 - **Découverte Proxmox :** recherche instantanée sur nom, VMID, nœud, ID, statut et stockage ; filtres VM (QEMU), LXC, nœuds et stockages ; tri nom/type/VMID/nœud/état croissant ou décroissant ; pagination de 100 résultats et actualisation via API. L'évaluation PRA existante reste accessible pour les VM.
-- **PRA SD → AU :** dossier de conception bilingue des agents intersites, copies REP_ éteintes, synchronisation adaptée au stockage, témoin indépendant, fencing et anti-double-démarrage, bascule/retour arrière. **Aucune réplication ni bascule automatique n'est implémentée par cette version** ; tout démarrage automatique nécessite une validation du témoin/fencing et des exercices de panne.
+- **PRA SITE_A → SITE_B :** dossier de conception bilingue des agents intersites, copies REP_ éteintes, synchronisation adaptée au stockage, témoin indépendant, fencing et anti-double-démarrage, bascule/retour arrière. **Aucune réplication ni bascule automatique n'est implémentée par cette version** ; tout démarrage automatique nécessite une validation du témoin/fencing et des exercices de panne.
 
 ## 0.3.12-rc1 — 17 novembre 2026
 
