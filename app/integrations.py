@@ -16,12 +16,13 @@ class IntegrationError(Exception):
     pass
 
 
-def authorized_origin(raw_url, allowed_hosts, *, admin_proxmox=False):
+def authorized_origin(raw_url, allowed_hosts, *, admin_proxmox=False, admin_matrix=False):
     """Validate an HTTPS API origin; never follow redirects with tokens.
 
-    For Proxmox only, an administrator-created vault connection or datacenter
-    is sufficient to authorize a constrained HTTPS endpoint when no explicit
-    PROXMOX_ALLOWED_HOSTS is configured. An existing allow-list wins.
+    For Proxmox and Matrix, an administrator-created connection in the
+    encrypted vault authorizes *only its saved HTTPS origin*. A workflow
+    cannot redirect a bot token to a manually supplied different endpoint.
+    Generic API connections still require their explicit allow-list.
     """
     url = str(raw_url or '').strip().rstrip('/')
     try:
@@ -34,20 +35,21 @@ def authorized_origin(raw_url, allowed_hosts, *, admin_proxmox=False):
             parsed.path not in ('', '/')):
         raise IntegrationError('URL HTTPS racine obligatoire (sans identifiants ni chemin)')
     host = parsed.hostname.lower().rstrip('.')
-    if admin_proxmox:
-        # This origin is already stored in an admin-controlled Proxmox vault
-        # connection or datacenter. The global env allow-list is not consulted.
-        # Auto-authorization is scoped to the expected HTTPS API ports.
-        if (port not in (None, 443, 8006) or host == 'localhost' or
+    if admin_proxmox or admin_matrix:
+        # This origin is saved in an administrator-controlled vault connection,
+        # not generated from arbitrary workflow parameters. No .env allowlist.
+        # Restrict ports per connector; never allow a local or metadata host.
+        approved_ports = (None, 443, 8006) if admin_proxmox else (None, 443, 8443, 8448)
+        if (port not in approved_ports or host == 'localhost' or
                 host.endswith('.localhost') or host in ('metadata.google.internal',)):
-            raise IntegrationError('Proxmox : hôte ou port interdit en autorisation automatique')
+            raise IntegrationError('Hôte HTTPS ou port interdit pour ce connecteur')
         try:
             ip = ipaddress.ip_address(host)
         except ValueError:
             pass
         else:
             if ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast:
-                raise IntegrationError('Proxmox : adresse locale ou spéciale interdite')
+                raise IntegrationError('Adresse locale ou spéciale interdite')
         return url
     if not allowed_hosts:
         raise IntegrationError("Connecteur désactivé : configurer la liste des hôtes autorisés dans .env")
@@ -60,8 +62,32 @@ def authorized_origin(raw_url, allowed_hosts, *, admin_proxmox=False):
     return url
 
 
+def matrix_origin(raw_url):
+    """Validate an admin-saved Matrix vault homeserver, without .env settings.
+
+    Only an admin can create/edit this profile. Use the same origin for
+    whoami, room membership and message delivery (no redirects).
+    """
+    base = authorized_origin(raw_url, '', admin_matrix=True)
+    parsed = urlsplit(base)
+    host = parsed.hostname.lower().rstrip('.')
+    # Normalize case, trailing DNS dot and default port so matching is exact.
+    authority = ('[' + host + ']') if ':' in host else host
+    if parsed.port not in (None, 443):
+        authority += ':' + str(parsed.port)
+    return 'https://' + authority
+
+
 def matrix_message(opts, cred, run_id, step_id, timeout):
-    base = authorized_origin(opts.get('homeserver'), config.MATRIX_ALLOWED_HOSTS)
+    # Credentials may be used only with the homeserver authorized in their
+    # administrator-managed Matrix vault profile. Never use an arbitrary
+    # manual workflow endpoint with the bot token.
+    if not isinstance(cred, dict) or not cred.get('homeserver'):
+        raise IntegrationError('Sélectionner une connexion Matrix enregistrée dans le coffre')
+    base = matrix_origin(cred['homeserver'])
+    requested = opts.get('homeserver')
+    if requested and matrix_origin(requested) != base:
+        raise IntegrationError('Homeserver différent de celui de la connexion Matrix du coffre')
     room_id = str(opts.get('room_id') or '')
     body = str(opts.get('message') or '')
     token = cred.get('token') or ''
