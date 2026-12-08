@@ -1037,7 +1037,7 @@ def read_run(run_id:int,request:Request, preview:bool=False):
 
 
 @app.get('/api/runs/{run_id}/steps/{step_run_id}/log')
-def download_step_log(run_id:int,step_run_id:int,request:Request):
+def download_step_log(run_id:int,step_run_id:int,request:Request, inline:bool=False):
     user=security.require(request)
     with db.session() as con:
         run=con.execute('SELECT job_id FROM runs WHERE id=?',(run_id,)).fetchone()
@@ -1048,7 +1048,7 @@ def download_step_log(run_id:int,step_run_id:int,request:Request):
         step=con.execute('SELECT output FROM step_runs WHERE run_id=? AND id=?',(run_id,step_run_id)).fetchone()
         if not step: raise HTTPException(404,'Journal introuvable')
     return Response(content=step['output'],media_type='text/plain',
-                    headers={'Content-Disposition':f'attachment; filename="run-{run_id}-step-{step_run_id}.log.txt"'})
+                    headers={'Content-Disposition':f'{"inline" if inline else "attachment"}; filename="run-{run_id}-step-{step_run_id}.log.txt"'})
 
 
 @app.get('/api/summary')

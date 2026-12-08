@@ -126,5 +126,19 @@ async function runScenario(response,hash=''){
     assert(output.includes('cfg_timeout=60;'));
     if(mode==='manual')assert(output.includes('cfg_port=22;'));
   }
+
+  // Variable picker uses actual step identifiers and inserts at the cursor.
+  const varStart=source.indexOf('function matrixVariableItems()');
+  const varEnd=source.indexOf('function matrixMessageField(',varStart);
+  const vars={state:{editor:{steps_json:[{id:'deploy_1',name:'Deploy',type:'ansible'},{id:'save_1',name:'Save',type:'set_variable',config:{name:'target'}},{id:'notice',name:'Notify',type:'matrix'}]},selectedStep:2},e:String};
+  vm.createContext(vars);vm.runInContext(source.slice(varStart,varEnd),vars);
+  const variableMarkup=vars.matrixVariableHelp();
+  assert(variableMarkup.includes('data-value="run.url"'));
+  assert(variableMarkup.includes('data-value="steps.deploy_1.exit_code"'));
+  assert(variableMarkup.includes('data-value="var.target"'));
+  assert(!variableMarkup.includes('data-value="steps.notice.output"'));
+  message.value='Status: ';message.selectionStart=8;message.selectionEnd=8;
+  composer.matrixInsert('matrix-variable','run.status');
+  assert.equal(message.value,'Status: {{ run.status }}');
   console.log('login smoke: secure POST, no GET leakage, success and error paths OK');
 })().catch(ex=>{console.error(ex);process.exitCode=1});
