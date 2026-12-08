@@ -148,7 +148,6 @@ def test_ldap_user_and_group_filter_escaping(monkeypatch):
 
 
 def test_matrix_optin_room_and_explicit_send(monkeypatch):
-    monkeypatch.setattr(config,"MATRIX_ALLOWED_HOSTS","matrix.example.org")
     sent=[]
     class Response:
         def __init__(self,data):self.status_code=200;self.data=data
