@@ -12,6 +12,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from . import selfservice
 from . import config, db, engine, scheduler, dependencies, security, integrations, agents, connections, ldap_settings, connection_tests, ssh_inventory, agent_deployments, host_keys, proxmox_cas, agent_uninstall, agent_modules, proxmox_fleet, agent_settings, agent_updates
 
 
@@ -909,6 +910,116 @@ def delete_job(job_id: int,request:Request):
     return {'ok':True}
 
 
+
+def portal_row(con,form_id):
+    row=con.execute('SELECT * FROM portal_forms WHERE id=?',(form_id,)).fetchone()
+    if not row: raise HTTPException(404,'Formulaire introuvable')
+    return row
+
+
+@app.get('/api/portal/forms')
+def portal_forms(request:Request):
+    user=security.require(request)
+    items=[]
+    with db.session() as con:
+        for row in con.execute('SELECT * FROM portal_forms ORDER BY id'):
+            form=json.loads(row['definition_json'])
+            job=get_job(con,row['job_id'])
+            ready=bool(job['enabled'] and form['enabled'] and row['revision']==selfservice.revision(job))
+            if ready and selfservice.allowed(form,user):
+                items.append(dict(selfservice.public(form),id=row['id']))
+    return {'items':items}
+
+
+@app.get('/api/admin/portal/forms')
+def admin_portal_forms(request:Request):
+    security.require(request,role='admin')
+    with db.session() as con:
+        items=[]
+        for row in con.execute('SELECT * FROM portal_forms ORDER BY id'):
+            job=get_job(con,row['job_id'])
+            items.append(dict(json.loads(row['definition_json']),id=row['id'],job_id=row['job_id'],
+                              stale=row['revision']!=selfservice.revision(job)))
+    return {'items':items}
+
+
+def save_portal_form(con,payload,form_id=None):
+    if type(payload.get('job_id')) is not int:
+        raise HTTPException(422,'Sélectionner un workflow')
+    job=get_job(con,payload['job_id'])
+    try: form=selfservice.normalize(payload,job)
+    except selfservice.FormError as exc: raise HTTPException(422,str(exc)) from None
+    values=(job['id'],json.dumps(form,ensure_ascii=False),selfservice.revision(job),db.now())
+    if form_id is None:
+        form_id=con.execute('INSERT INTO portal_forms(job_id,definition_json,revision,updated_at) VALUES (?,?,?,?)',values).lastrowid
+    else:
+        portal_row(con,form_id)
+        con.execute('UPDATE portal_forms SET job_id=?,definition_json=?,revision=?,updated_at=? WHERE id=?',values+(form_id,))
+    return form_id
+
+
+@app.post('/api/admin/portal/forms')
+def create_portal_form(payload:dict[str,Any],request:Request):
+    user=security.require(request,role='admin',mutate=True)
+    with db.session() as con:
+        con.execute('BEGIN IMMEDIATE')
+        form_id=save_portal_form(con,payload)
+    db.audit(user['username'],'portal.create',form_id,'Formulaire créé')
+    return {'id':form_id}
+
+
+@app.put('/api/admin/portal/forms/{form_id}')
+def update_portal_form(form_id:int,payload:dict[str,Any],request:Request):
+    user=security.require(request,role='admin',mutate=True)
+    with db.session() as con:
+        con.execute('BEGIN IMMEDIATE')
+        save_portal_form(con,payload,form_id)
+    db.audit(user['username'],'portal.update',form_id,'Formulaire approuvé')
+    return {'id':form_id}
+
+
+@app.delete('/api/admin/portal/forms/{form_id}')
+def delete_portal_form(form_id:int,request:Request):
+    user=security.require(request,role='admin',mutate=True)
+    with db.session() as con:
+        portal_row(con,form_id)
+        con.execute('DELETE FROM portal_forms WHERE id=?',(form_id,))
+    db.audit(user['username'],'portal.delete',form_id,'Formulaire retiré')
+    return {'ok':True}
+
+
+@app.post('/api/portal/forms/{form_id}/run')
+def launch_portal_form(form_id:int,payload:dict[str,Any],request:Request):
+    user=security.require(request,mutate=True)
+    with db.session() as con:
+        con.execute('BEGIN IMMEDIATE')
+        row=portal_row(con,form_id)
+        form=json.loads(row['definition_json'])
+        if not form['enabled'] or not selfservice.allowed(form,user):
+            raise HTTPException(403,'Formulaire non autorisé')
+        job=get_job(con,row['job_id'])
+        if not job['enabled'] or row['revision']!=selfservice.revision(job):
+            raise HTTPException(409,'Workflow modifié ou désactivé : nouvelle validation administrateur nécessaire')
+        try: steps,inputs,reason=selfservice.snapshot(form,job,payload)
+        except selfservice.FormError as exc: raise HTTPException(422,str(exc)) from None
+        run_id=con.execute(
+            'INSERT INTO runs (job_id,job_name,steps_snapshot,variables_json,notification_json,trigger,requested_by,queued_at,status) VALUES (?,?,?,?,?,?,?,?,?)',
+            (job['id'],job['name'],json.dumps(steps,ensure_ascii=False),'{}',json.dumps(job['notification_json']),
+             'portal',user['username'],db.now(),'queued')).lastrowid
+        con.execute('INSERT INTO portal_requests(run_id,form_id,owner_id,form_name,inputs_json,reason,logs_allowed) VALUES (?,?,?,?,?,?,?)',
+                    (run_id,form_id,user['id'],form['name'],json.dumps(inputs,ensure_ascii=False),reason,int(form['show_logs'])))
+    db.audit(user['username'],'portal.run',run_id,'Formulaire #'+str(form_id))
+    return {'run_id':run_id,'show_logs':form['show_logs']}
+
+
+@app.get('/api/portal/requests')
+def portal_requests(request:Request):
+    user=security.require(request)
+    with db.session() as con:
+        rows=con.execute('SELECT p.*,r.status,r.queued_at,r.started_at,r.finished_at FROM portal_requests p JOIN runs r ON r.id=p.run_id WHERE p.owner_id=? ORDER BY p.run_id DESC LIMIT 100',(user['id'],)).fetchall()
+        return {'items':[dict(run_id=r['run_id'],name=r['form_name'],status=r['status'],queued_at=r['queued_at'],finished_at=r['finished_at'],inputs=json.loads(r['inputs_json']),reason=r['reason'],show_logs=selfservice.can_view_log(con,r['run_id'],user) or user['role']=='admin') for r in rows]}
+
+
 @app.post('/api/jobs/{job_id}/run')
 def run_job(job_id:int,request:Request):
     user=security.require(request,role='operator',mutate=True)
@@ -1019,9 +1130,10 @@ def read_run(run_id:int,request:Request, preview:bool=False):
         run=con.execute('SELECT id,job_id,job_name,status,trigger,requested_by,queued_at,started_at,finished_at,error,notification_status,notification_error FROM runs WHERE id=?',(run_id,)).fetchone()
         if not run: raise HTTPException(404,'Exécution introuvable')
         job=con.execute('SELECT id,acl_json FROM jobs WHERE id=?',(run['job_id'],)).fetchone()
-        if user['role']!='admin' and (not job or not security.can_job(user,db.obj(job,'acl_json'),'view')):
+        if user['role']!='admin' and not selfservice.can_view_log(con,run_id,user) and (not job or not security.can_job(user,db.obj(job,'acl_json'),'view')):
             raise HTTPException(403,'Accès refusé')
         steps=con.execute('SELECT id,step_id,name,type,status,attempt,exit_code,output,started_at,finished_at FROM step_runs WHERE run_id=? ORDER BY id',(run_id,)).fetchall()
+        portal_owned=bool(selfservice.owned(con,run_id,user))
     if preview:
         from . import console_logs
         items=[]
@@ -1032,19 +1144,19 @@ def read_run(run_id:int,request:Request, preview:bool=False):
             if item['output_preview']:
                 item['output']=console_logs.limit_text(item['output'],40000)
             items.append(item)
-        return dict(run,steps=items)
-    return dict(run,steps=[dict(s) for s in steps])
+        return dict(run,portal_owned=portal_owned,steps=items)
+    return dict(run,portal_owned=portal_owned,steps=[dict(s) for s in steps])
 
 
 @app.post('/api/runs/{run_id}/cancel')
 def cancel_run(run_id:int,request:Request):
-    user=security.require(request,role='operator',mutate=True)
+    user=security.require(request,mutate=True)
     with db.session() as con:
         con.execute('BEGIN IMMEDIATE')
         run=con.execute('SELECT job_id,status FROM runs WHERE id=?',(run_id,)).fetchone()
         if not run: raise HTTPException(404,'Exécution introuvable')
         job=con.execute('SELECT id,acl_json FROM jobs WHERE id=?',(run['job_id'],)).fetchone()
-        if user['role']!='admin' and (not job or not security.can_job(user,db.obj(job,'acl_json'),'run')):
+        if user['role']!='admin' and not selfservice.owned(con,run_id,user) and (not job or not security.can_job(user,db.obj(job,'acl_json'),'run')):
             raise HTTPException(403,'Arrêt non autorisé')
         status=run['status']
         if status=='queued':
@@ -1067,7 +1179,7 @@ def read_live_run(run_id:int,request:Request):
         run=con.execute('SELECT job_id,status FROM runs WHERE id=?',(run_id,)).fetchone()
         if not run: raise HTTPException(404,'Exécution introuvable')
         job=con.execute('SELECT id,acl_json FROM jobs WHERE id=?',(run['job_id'],)).fetchone()
-        if user['role']!='admin' and (not job or not security.can_job(user,db.obj(job,'acl_json'),'view')):
+        if user['role']!='admin' and not selfservice.can_view_log(con,run_id,user) and (not job or not security.can_job(user,db.obj(job,'acl_json'),'view')):
             raise HTTPException(403,'Accès refusé')
     return {'status':run['status'],'active':live_logs.snapshot(run_id) if run['status'] in ('running','cancelling') else None}
 
@@ -1079,7 +1191,7 @@ def download_step_log(run_id:int,step_run_id:int,request:Request, inline:bool=Fa
         run=con.execute('SELECT job_id FROM runs WHERE id=?',(run_id,)).fetchone()
         if not run: raise HTTPException(404,'Exécution introuvable')
         job=con.execute('SELECT id,acl_json FROM jobs WHERE id=?',(run['job_id'],)).fetchone()
-        if user['role']!='admin' and (not job or not security.can_job(user,db.obj(job,'acl_json'),'view')):
+        if user['role']!='admin' and not selfservice.can_view_log(con,run_id,user) and (not job or not security.can_job(user,db.obj(job,'acl_json'),'view')):
             raise HTTPException(403,'Accès refusé')
         step=con.execute('SELECT output FROM step_runs WHERE run_id=? AND id=?',(run_id,step_run_id)).fetchone()
         if not step: raise HTTPException(404,'Journal introuvable')

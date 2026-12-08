@@ -167,7 +167,7 @@ def process(run):
             "WHERE id=? AND status IN ('running','cancelling')",
             (status,error,db.now(),run['id'])
         )
-        if changed.rowcount and status!='cancelled':
+        if changed.rowcount and status!='cancelled' and run.get('trigger')!='portal':
             dependencies.enqueue_followups(
                 con,source_run_id=run['id'],source_job_id=run['job_id'],
                 status=status)

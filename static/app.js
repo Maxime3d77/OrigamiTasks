@@ -15,8 +15,8 @@ const roleAdmin=()=>state.user?.role==='admin';
 const title=(name,subtitle,action='')=>`<div class="page-heading"><div><div class="eyebrow">ORIGAMITASKS / AUTOMATION</div><h1>${name}</h1><p>${subtitle}</p></div>${action}</div>`;
 const initials=()=>state.user?.display_name?.split(' ').map(x=>x[0]).join('').slice(0,2).toUpperCase()||'OT';
 const badgeTags=tags=>tags.map(t=>`<span class="chip tag">#${e(t)}</span>`).join('');
-function showPage(page){state.page=page;if(page==='runs'){const n=Number(localStorage.getItem(runPreferencesKey()));if([15,50,100,200].includes(n))runFilters.page_size=n;loadRunPage();}state.selectedRun=null;$('#breadcrumb').textContent=({dashboard:"Vue d'ensemble",jobs:'Workflows',runs:'Exécutions',vault:'Coffre-fort',users:'Utilisateurs & droits',ldap:'LDAP / Active Directory',updates:'Mises à jour',datacenters:'DC Proxmox',agents:'Agents Linux / Windows','ssh-inventory':'Serveurs & groupes SSH',catalog:'Catalogue des tâches',audit:"Journal d'audit"})[page]||page;$$('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.page===page));$('.sidebar').classList.remove('visible');render()}
-function render(){const pages={dashboard, jobs, runs, vault,users,updates,audit,datacenters,agents:agentsPage,catalog,ldap:ldapPage,'ssh-inventory':sshInventoryPage};$('#content').innerHTML=(pages[state.page]||dashboard)();bindLocal()}
+function showPage(page){state.page=page;if(page==='runs'){const n=Number(localStorage.getItem(runPreferencesKey()));if([15,50,100,200].includes(n))runFilters.page_size=n;loadRunPage();}state.selectedRun=null;$('#breadcrumb').textContent=({dashboard:"Vue d'ensemble",jobs:'Workflows',portal:'Portail d’exploitation','portal-admin':'Formulaires',runs:'Exécutions',vault:'Coffre-fort',users:'Utilisateurs & droits',ldap:'LDAP / Active Directory',updates:'Mises à jour',datacenters:'DC Proxmox',agents:'Agents Linux / Windows','ssh-inventory':'Serveurs & groupes SSH',catalog:'Catalogue des tâches',audit:"Journal d'audit"})[page]||page;$$('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.page===page));$('.sidebar').classList.remove('visible');render()}
+function render(){const pages={dashboard, jobs, portal:portalPage,'portal-admin':portalAdminPage, runs, vault,users,updates,audit,datacenters,agents:agentsPage,catalog,ldap:ldapPage,'ssh-inventory':sshInventoryPage};$('#content').innerHTML=(pages[state.page]||dashboard)();bindLocal()}
 function dashboard(){
  const tab=roleAdmin()?(state.dashboardTab||'tasks'):'tasks';
  const all=[['tasks','Tâches & exécutions'],['agents','Agents actifs'],['proxmox','DC Proxmox']];
@@ -85,7 +85,7 @@ function dashboardProxmox(){
     +'<div class="workflow-grid overview-dc-grid">'+(items||'<p class="hint">Aucune connexion Proxmox enregistrée.</p>')+'</div></div>';
 }
 function activityBars(){const count=state.runs.slice(0,100).length,total=count||1,success=state.runs.slice(0,100).filter(r=>r.status==='success').length,fail=state.runs.slice(0,100).filter(r=>['failed','interrupted'].includes(r.status)).length;return [['Exécutions réussies',success],['Erreurs',fail],['Autres',count-success-fail]].map(([name,n])=>`<div class="activity-line"><span>${name}</span><b>${Math.round(n/total*100)}%</b></div><div class="bar-track"><span style="width:${Math.round(n/total*100)}%"></span></div>`).join('')+`<p class="hint" style="margin-top:18px">Historique conservé en base, traçabilité de chaque étape.</p>`}
-function canCancelRun(r){return ['queued','running'].includes(r.status)&&(roleAdmin()||state.jobs.some(j=>j.id===r.job_id&&j.permissions.run));}
+function canCancelRun(r){return ['queued','running'].includes(r.status)&&(roleAdmin()||r.portal_owned||state.jobs.some(j=>j.id===r.job_id&&j.permissions.run));}
 function cancelRunButton(r,compact=true){return canCancelRun(r)?'<button type="button" class="btn danger'+(compact?' tiny':'')+'" data-action="run-cancel" data-id="'+r.id+'">■ Arrêter</button>':'';}
 function runsTable(items){if(!items.length)return empty('Aucune exécution pour le moment','Un workflow lancé apparaîtra ici.');return `<div class="table-wrap"><table><thead><tr><th>Workflow</th><th>État</th><th>Déclencheur</th><th>Date</th><th></th></tr></thead><tbody>${items.map(r=>`<tr><td><div class="name-cell">${e(r.job_name)}</div><span class="muted tinytext">#${r.id}</span></td><td>${labelStatus(r.status)}</td><td class="muted">${e(r.trigger)}</td><td class="muted">${dt(r.queued_at)}</td><td><button class="text-btn" data-action="run-detail" data-id="${r.id}">Détails ↗</button> ${cancelRunButton(r)}</td></tr>`).join('')}</tbody></table></div>`}
 function jobsTable(items){if(!items.length)return empty('Pas encore de workflow','Créez votre première automatisation.');return `<div class="table-wrap"><table><thead><tr><th>Nom</th><th>Dossier</th><th>Étapes</th><th>Planification</th><th></th></tr></thead><tbody>${items.map(j=>`<tr><td class="name-cell">${e(j.name)}</td><td class="muted">${e(j.folder)}</td><td>${j.steps_json.length} étapes</td><td class="muted">${e(j.schedule_json.mode==='dependency'?'Dépendance : #'+j.schedule_json.source_job_id+' ('+(j.schedule_json.on_status==='failed'?'échec':'réussite')+')':(j.schedule_json.cron||'Manuel'))}</td><td><button class="text-btn" data-action="edit" data-id="${j.id}">Ouvrir ↗</button></td></tr>`).join('')}</tbody></table></div>`}
@@ -137,6 +137,72 @@ function runs(){
  +'<div class="tool-row"><button class="btn primary tiny" data-action="run-filter">Appliquer les filtres</button><button class="btn tiny" data-action="run-reset">Réinitialiser</button></div>'
  +runsTable(p.items)+'<div class="tool-row"><button class="btn tiny" data-action="run-prev" '+(p.page<=1?'disabled':'')+'>← Précédent</button><span class="hint">Page '+p.page+' / '+p.pages+' · '+p.total+' résultat(s)</span><button class="btn tiny" data-action="run-next" '+(p.page>=p.pages?'disabled':'')+'>Suivant →</button></div></div>';
 }
+
+function portalPage(){return title('Portail d’exploitation','Lancez les opérations qui vous sont autorisées.')+'<div id="portalContent" class="panel"><p class="hint">Chargement…</p></div>'}
+function portalAdminPage(){return title('Formulaires','Publier des opérations encadrées à partir des workflows existants.','<button class="btn primary" data-action="portal-create">＋ Nouveau formulaire</button>')+'<div id="portalContent" class="panel"><p class="hint">Chargement…</p></div>'}
+async function hydratePortal(page){
+ try{
+  const result=await api(page==='portal'?'/portal/forms':'/admin/portal/forms');
+  const history=page==='portal'?(await api('/portal/requests')).items:[];
+  if(state.page!==page||!$('#portalContent'))return;
+  state.portalForms=result.items;
+  if(page==='portal-admin'){
+   $('#portalContent').innerHTML=result.items.map(f=>'<div class="portal-form-row"><div><b>'+e(f.name)+'</b><p class="hint">'+e(state.jobs.find(j=>j.id===f.job_id)?.name||'Workflow')+' · '+(f.stale?'À revalider':f.enabled?'Publié':'Désactivé')+'</p></div><button class="btn tiny" data-action="portal-edit" data-id="'+f.id+'">Modifier</button><button class="btn tiny danger" data-action="portal-delete" data-id="'+f.id+'">Retirer</button></div>').join('')||'<p class="hint">Aucun formulaire. Créez votre première opération.</p>';
+  }else{
+   $('#portalContent').innerHTML='<div class="portal-grid">'+(result.items.map(f=>'<article class="job-card portal-card"><h3>'+e(f.name)+'</h3><p class="muted">'+e(f.description)+'</p><button class="btn primary" data-action="portal-open" data-id="'+f.id+'">Ouvrir le formulaire</button></article>').join('')||'<p class="hint">Aucune opération autorisée.</p>')+'</div><div class="panel-title"><h2>Mes demandes</h2><button class="btn tiny" data-action="refresh">Actualiser</button></div>'+history.map(r=>'<div class="portal-form-row"><div><b>#'+r.run_id+' · '+e(r.name)+'</b><p class="hint">'+dt(r.queued_at)+' · '+e(Object.values(r.inputs).join(' / '))+'</p></div>'+labelStatus(r.status)+(r.show_logs?'<button class="btn tiny" data-action="run-detail" data-id="'+r.run_id+'">Logs</button>':'')+(['queued','running'].includes(r.status)?'<button class="btn tiny danger" data-action="portal-stop" data-id="'+r.run_id+'">Arrêter</button>':'')+'</div>').join('');
+  }
+ }catch(ex){if(state.page===page&&$('#portalContent'))$('#portalContent').textContent=ex.message}
+}
+const portalBindings=[['ansible_limit','Ansible : limite des hôtes'],['ansible_mode','Ansible : mode d’exécution'],['ssh_host','SSH : serveur (mode manuel)'],['ssh_service','SSH : redémarrage de service']];
+function portalEditor(id){
+ const found=(state.portalForms||[]).find(f=>f.id===id);
+ state.portalDraft=found?JSON.parse(JSON.stringify(found)):{name:'',description:'',job_id:state.jobs[0]?.id||0,enabled:false,show_logs:false,require_reason:false,users:[],groups:[],fields:[]};
+ drawPortalEditor();
+}
+function portalCapture(){
+ const root=$('#portalEditor');if(!root)return;
+ const draft=state.portalDraft;
+ const v=n=>root.querySelector('[name="'+n+'"]')?.value||'';
+ for(const key of ['name','description'])draft[key]=v(key);
+ draft.job_id=Number(v('job_id'));
+ for(const key of ['enabled','show_logs','require_reason'])draft[key]=!!root.querySelector('[name="'+key+'"]')?.checked;
+ for(const key of ['users','groups'])draft[key]=v(key).split('\n').map(s=>s.trim()).filter(Boolean);
+ draft.fields=$$('[data-portal-field]',root).map(el=>{
+  const val=k=>el.querySelector('[name="'+k+'"]').value;
+  return {key:val('key'),label:val('label'),step_id:val('step_id'),binding:val('binding'),choices:val('choices').split('\n').map(s=>s.trim()).filter(Boolean),default:val('default')};
+ });
+}
+function drawPortalEditor(){
+ const d=state.portalDraft,job=state.jobs.find(j=>j.id===d.job_id);
+ const input=(key,label,value)=>'<label class="field"><span>'+label+'</span><input name="'+key+'" value="'+e(value||'')+'"></label>';
+ const area=(key,label,value)=>'<label class="field full"><span>'+label+'</span><textarea name="'+key+'" rows="3">'+e(value||'')+'</textarea></label>';
+ const check=(key,label)=>'<label class="field checkbox"><input type="checkbox" name="'+key+'" '+(d[key]?'checked':'')+'><span>'+label+'</span></label>';
+ const fieldRows=d.fields.map((f,i)=>'<div class="panel" data-portal-field><div class="panel-title"><b>Champ '+(i+1)+'</b><button type="button" class="btn tiny danger" data-action="portal-remove-field" data-index="'+i+'">Supprimer</button></div><div class="form-grid">'+input('key','Nom technique',f.key)+input('label','Libellé visible',f.label)+selectField('Étape cible','step_id',[['','Sélectionner'],...(job?.steps_json||[]).filter(s=>['ansible','ssh'].includes(s.type)).map(s=>[s.id,s.name])],f.step_id)+selectField('Liaison','binding',portalBindings,f.binding)+area('choices','Valeurs autorisées (une par ligne)',f.choices.join('\n'))+input('default','Valeur par défaut (facultative)',f.default)+'</div><p class="hint">Modes : execute, check, syntax_check, list_hosts. Pour un service SSH, utiliser la commande exacte systemctl restart {{ var.nom }} (ou sudo -n), avec le même nom technique.</p></div>').join('');
+ modal(d.id?'Modifier le formulaire':'Nouveau formulaire','<div id="portalEditor" class="form-grid">'+input('name','Nom du formulaire',d.name)+selectField('Workflow associé','job_id',state.jobs.map(j=>[j.id,j.name]),d.job_id)+area('description','Description',d.description)+check('enabled','Publier le formulaire')+check('show_logs','Autoriser les demandeurs à lire leurs logs complets')+check('require_reason','Exiger un motif')+area('users','Utilisateurs autorisés (un login par ligne)',d.users.join('\n'))+area('groups','Groupes autorisés (un nom par ligne)',d.groups.join('\n'))+'<div class="field full"><p class="hint">Les droits du portail sont indépendants des droits de modification du workflow. Toute modification des étapes nécessite une nouvelle validation du formulaire. Vérifiez les cibles Ansible et le contenu du workflow avant publication.</p>'+fieldRows+'<button class="btn" data-action="portal-add-field">＋ Ajouter un champ</button></div></div>','<button class="btn" data-action="modal-close">Annuler</button><button class="btn primary" data-action="portal-save">Enregistrer et valider</button>',true);
+}
+function openPortalForm(id){
+ const f=(state.portalForms||[]).find(x=>x.id===id);if(!f)return;
+ state.portalLaunch=f;
+ const labels={execute:'Exécution réelle',check:'Simulation',syntax_check:'Vérification de syntaxe',list_hosts:'Liste des hôtes'};
+ modal(e(f.name),'<div id="portalLaunch"><p>'+e(f.description)+'</p>'+f.fields.map(field=>selectField(e(field.label),'portal_'+field.key,[['','— Sélectionner —'],...field.choices.map(v=>[v,field.binding==='ansible_mode'?labels[v]||v:v])],field.default)).join('')+'<label class="field"><span>Motif '+(f.require_reason?'(obligatoire)':'(facultatif)')+'</span><textarea name="portal_reason" maxlength="500" rows="3"></textarea></label><p class="hint">Le workflow sera exécuté avec les valeurs choisies. Les modifications réelles ne sont pas annulables.</p></div>','<button class="btn" data-action="modal-close">Annuler</button><button class="btn primary" data-action="portal-submit">Lancer</button>',true);
+}
+async function portalAction(a,b,id){
+ if(a==='portal-create'||a==='portal-edit'){portalEditor(a==='portal-edit'?id:null);return;}
+ if(a==='portal-open'){openPortalForm(id);return;}
+ if(a==='portal-add-field'||a==='portal-remove-field'){portalCapture();if(a==='portal-add-field')state.portalDraft.fields.push({key:'',label:'',step_id:'',binding:'ansible_limit',choices:[],default:''});else state.portalDraft.fields.splice(Number(b.dataset.index),1);drawPortalEditor();return;}
+ if(a==='portal-save'){portalCapture();const {id,stale,...data}=state.portalDraft;b.disabled=true;try{await api('/admin/portal/forms'+(id?'/'+id:''),id?'PUT':'POST',data);closeModal();await hydratePortal('portal-admin');toast('Formulaire enregistré');}finally{b.disabled=false;}return;}
+ if(a==='portal-delete'){if(!confirm('Retirer ce formulaire ?'))return;await api('/admin/portal/forms/'+id,'DELETE');await hydratePortal('portal-admin');return;}
+ if(a==='portal-stop'){if(!confirm('Demander l’arrêt de cette exécution ?'))return;await api('/runs/'+id+'/cancel','POST');await hydratePortal('portal');return;}
+ if(a==='portal-submit'){
+  const f=state.portalLaunch,root=$('#portalLaunch');if(!f||!root)return;
+  const inputs=Object.fromEntries(f.fields.map(field=>[field.key,root.querySelector('[name="portal_'+field.key+'"]').value]));
+  if(Object.values(inputs).some(v=>!v))return toast('Renseignez tous les champs',false);
+  if(!confirm('Lancer cette opération avec les paramètres sélectionnés ?'))return;
+  b.disabled=true;
+  try{const r=await api('/portal/forms/'+f.id+'/run','POST',{inputs,reason:root.querySelector('[name="portal_reason"]').value});closeModal();await hydratePortal('portal');toast('Demande #'+r.run_id+' lancée');if(r.show_logs)await openRun(r.run_id);}finally{b.disabled=false;}
+ }
+}
+
 function vault(){if(!roleAdmin())return title('Coffre-fort','Réservé aux administrateurs.')+`<div class="notice">Le coffre de secrets est accessible aux seuls administrateurs.</div>`;return title('Coffre-fort','Credentials chiffrés au repos. Les valeurs ne sont jamais renvoyées par l’API.','<button class="btn primary" data-action="new-credential">＋ Nouveau secret</button>')+`<div class="panel"><div class="panel-title"><h2>Identités et connexions</h2><span class="hint">${state.credentials.length} identifiants</span></div><div class="table-wrap"><table><thead><tr><th>Nom</th><th>Type</th><th>Créé le</th><th></th></tr></thead><tbody>${state.credentials.map(c=>`<tr><td class="name-cell">◇ ${e(c.name)}</td><td>${e(c.kind)}</td><td class="muted">${dt(c.created_at)}</td><td><button class="btn tiny" data-action="credential-test" data-id="${c.id}" title="Tester cette connexion sans action métier">Tester</button> <button class="btn tiny" data-action="credential-edit" data-id="${c.id}">Modifier</button> <button class="btn tiny" data-action="credential-clone" data-id="${c.id}">Cloner</button> <button class="btn tiny danger" data-action="delete-credential" data-id="${c.id}">Supprimer</button></td></tr>`).join('')}</tbody></table></div>${!state.credentials.length?empty('Coffre vide','Ajoutez un identifiant SSH, SFTP, SMTP ou API.'):''}</div><div class="notice">Les secrets sont chiffrés avec Fernet et la clé VAULT_KEY externe au dépôt. Pour les scripts, les valeurs de l'identifiant sélectionné sont fournies via ORIGAMI_USERNAME / ORIGAMI_PASSWORD / ORIGAMI_TOKEN. Un administrateur qui peut créer des scripts doit être considéré comme privilégié.</div>`}
 
 function ldapPage(){
@@ -1756,10 +1822,11 @@ async function pollLiveRun(id,token){
  if(active()&&state.user)setTimeout(()=>pollLiveRun(id,token),1000);
 }
 async function hydrateAdmins(){if(!roleAdmin())return;try{if(state.page==='users'){const users=(await api('/users')).items;$('#userTable').innerHTML=`<div class="table-wrap"><table><thead><tr><th>Utilisateur</th><th>Source</th><th>Rôle</th><th>Groupes internes / LDAP</th></tr></thead><tbody>${users.map(u=>`<tr><td class="name-cell">${e(u.display_name)}<div class="tinytext muted">${e(u.username)}</div></td><td>${e(u.source)}</td><td>${e(u.role)}</td><td>${(u.groups_json||[]).map(x=>`<span class="chip">${e(x)}</span>`).join('')}</td></tr>`).join('')}</tbody></table></div>`}if(state.page==='audit'){const rows=(await api('/audit?category='+encodeURIComponent(state.auditCategory||'all')+'&search='+encodeURIComponent(state.auditSearch||''))).items;$('#auditTable').innerHTML=`<div class="table-wrap"><table><thead><tr><th>Heure</th><th>Auteur</th><th>Action</th><th>Objet</th><th>Détails</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${dt(r.created_at)}</td><td>${e(r.actor)}</td><td>${e(r.action)}</td><td>${e(r.target)}</td><td>${e(r.detail)}</td></tr>`).join('')}</tbody></table></div>`}if(state.page==='updates'){const u=await api('/updates');$('#updateVersionSummary').innerHTML=renderUpdateVersion(u);$('#updateStatus').innerHTML=`<div class="hint" style="margin-bottom:14px">${u.worker?.message?e(u.worker.message):'Aucune information du service hôte. Lancez ops/update-worker.py.'}</div><div class="table-wrap"><table><thead><tr><th>Action</th><th>Statut</th><th>Auteur</th><th>Date</th><th>Message</th></tr></thead><tbody>${u.requests.map(r=>`<tr><td>${e(r.action)}</td><td>${labelStatus(r.status)}</td><td>${e(r.actor)}</td><td>${dt(r.created_at)}</td><td>${e(r.message)}</td></tr>`).join('')}</tbody></table></div>`}}catch(ex){toast(ex.message,false)}}
-function bindLocal(){hydrateAdmins();if(state.page==='ldap')hydrateLDAP();if(state.page==='agents')scheduleAgentBatchPoll()}
+function bindLocal(){if(state.page==='portal'||state.page==='portal-admin')hydratePortal(state.page);hydrateAdmins();if(state.page==='ldap')hydrateLDAP();if(state.page==='agents')scheduleAgentBatchPoll()}
 async function refresh(){await load();if(state.page==='runs'){if(document.activeElement?.name?.startsWith('run_'))return;await loadRunPage()}else render()}
 async function handleClick(ev){const b=ev.target.closest('[data-action], [data-page]');if(!b)return;const a=b.dataset.action||'page',id=Number(b.dataset.id);try{if(a==='overview-tab'){state.dashboardTab=b.dataset.value||'tasks';render();return}
  if(a==='run-cancel'){if(!confirm('Arrêter cette exécution ? Les modifications déjà effectuées ne seront pas annulées. Les opérations distantes peuvent continuer.'))return;b.disabled=true;try{const result=await api('/runs/'+id+'/cancel','POST');toast(result.status==='cancelled'?'Exécution annulée':'Arrêt demandé');await refresh();await openRun(id);}catch(ex){b.disabled=false;throw ex;}return}
+ if(a.startsWith('portal-')){await portalAction(a,b,id);return}
  if(a==='console-full'){await loadFullConsole(b);return}
  if(['matrix-format','matrix-emoji','matrix-template','matrix-links','matrix-variable'].includes(a)){matrixInsert(a,b.dataset.value);return}
  if(a==='matrix-preview'){await previewMatrix();return}
@@ -2205,6 +2272,7 @@ try{initTheme();decorateSidebar()}catch(ex){console.error('OrigamiTasks initiali
  if(ev.target.id==='proxmoxResourceSearch'&&state.proxmoxDiscovery){state.proxmoxDiscovery.query=ev.target.value;state.proxmoxDiscovery.page=0;renderProxmoxDiscoveryResults();}
  if(ev.target.id==='proxmoxDcSearch'){const q=ev.target.value.toLowerCase().trim();$$('[data-dc-search]').forEach(card=>card.hidden=!card.dataset.dcSearch.includes(q));}
  if(ev.target.id==='catalogSearch'){const q=ev.target.value.toLowerCase().trim();$$('.catalog-search-item').forEach(card=>card.hidden=!card.dataset.search.includes(q));}});document.addEventListener('change',async ev=>{
+ if(ev.target.matches('#portalEditor [name="job_id"]')){portalCapture();state.portalDraft.fields=[];drawPortalEditor();return;}
  if(ev.target.name==='cfg_message_format'){updateMatrixMode();return}
  if(ev.target.matches('[data-ssh-filter-group]'))sshRefreshPicker(ev.target.closest('[data-ssh-picker]'));
  if(ev.target.id==='sshInventoryGroupFilter'){state.sshInventoryGroupFilter=ev.target.value;render();}

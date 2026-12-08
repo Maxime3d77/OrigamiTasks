@@ -340,3 +340,5 @@
 /* Match the execution dialog footer actions while keeping compact list actions. */
 .modal-footer #runCancelControl{display:inline-flex;align-items:stretch}
 .modal-footer #runCancelControl:empty{display:none}
+
+.portal-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-bottom:24px}.portal-card{padding:18px;display:flex;flex-direction:column;gap:12px}.portal-card .btn{align-self:flex-start;margin-top:auto}.portal-form-row{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--stroke);flex-wrap:wrap}.portal-form-row>div:first-child{flex:1;min-width:160px}.portal-form-row p{margin:4px 0}.portal-form-row:last-child{border-bottom:0}#portalEditor [data-portal-field]{margin:12px 0;padding:14px}#portalLaunch .field{margin:12px 0}

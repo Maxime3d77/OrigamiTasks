@@ -126,6 +126,18 @@ CREATE TABLE IF NOT EXISTS runs (
  started_at TEXT, finished_at TEXT, error TEXT NOT NULL DEFAULT '',
  source_run_id INTEGER REFERENCES runs(id)
 );
+CREATE TABLE IF NOT EXISTS portal_forms (
+ id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+ definition_json TEXT NOT NULL, revision TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS portal_requests (
+ run_id INTEGER PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
+ form_id INTEGER REFERENCES portal_forms(id) ON DELETE SET NULL,
+ owner_id INTEGER NOT NULL, form_name TEXT NOT NULL,
+ inputs_json TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '',
+ logs_allowed INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_portal_owner ON portal_requests(owner_id,run_id);
 CREATE TABLE IF NOT EXISTS step_runs (
  id INTEGER PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
  step_id TEXT NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL,
