@@ -13,7 +13,7 @@ import time
 from email.message import EmailMessage
 from pathlib import Path
 import httpx
-from . import db, config, security, integrations, agents, directory, connections, ldap_settings, ssh_inventory, data_tasks, deep_links, console_logs
+from . import db, config, security, integrations, agents, directory, connections, ldap_settings, ssh_inventory, data_tasks, deep_links, console_logs, live_logs
 
 
 class StepError(Exception):
@@ -164,6 +164,16 @@ def _ssh(command, opts, cred, timeout):
         # observed read order; ordinary SSH retains its legacy output semantics.
         extended = opts.get('_ansible_console') is True
         capture = console_logs.ConsoleCapture(config.MAX_ANSIBLE_LOG_BYTES)
+        publish=opts.get('_live_log') if extended else None
+        redactors=[live_logs.StreamRedactor(cred),live_logs.StreamRedactor(cred)] if extended else []
+        def emit(data,stream,final=False):
+            clean=redactors[stream].feed(data,final=final)
+            capture.append(clean)
+            if callable(publish):
+                publish(clean)
+        def flush():
+            for stream in range(len(redactors)):
+                emit(b'',stream,final=True)
         chunks, errors = [], []
         start = time.monotonic()
         budget = config.MAX_LOG_BYTES * 4
@@ -172,20 +182,22 @@ def _ssh(command, opts, cred, timeout):
                 ch.close()
                 message=f'SSH : délai dépassé ({timeout}s)'
                 if extended:
+                    flush()
                     raise StepError(message, output=scrub(capture.text()+'\n'+message, cred, config.MAX_ANSIBLE_LOG_BYTES), code=124)
                 raise StepError(message, code=124)
             if ch.recv_ready():
                 part = ch.recv(65536)
-                if extended: capture.append(part)
+                if extended: emit(part,0)
                 elif sum(map(len,chunks)) < budget: chunks.append(part)
             if ch.recv_stderr_ready():
                 part = ch.recv_stderr(65536)
-                if extended: capture.append(part)
+                if extended: emit(part,1)
                 elif sum(map(len,errors)) < budget: errors.append(part)
             if not ch.recv_ready() and not ch.recv_stderr_ready():
                 time.sleep(0.05)
         code = ch.recv_exit_status()
         if extended:
+            flush()
             return code, capture.text()
         out = b''.join(chunks).decode(errors='replace')
         err = b''.join(errors).decode(errors='replace')
@@ -289,10 +301,10 @@ def execute(step, ctx):
         code = 0
     elif typ == 'ansible':
         try:
-            cmd = integrations.ansible_command(opts)
+            cmd = integrations.ansible_command(dict(opts,_unbuffered=True))
         except integrations.IntegrationError as exc:
             raise StepError('Ansible : '+str(exc))
-        code,output = _ssh(cmd,dict(opts,_ansible_console=True),cred,timeout)
+        code,output = _ssh(cmd,dict(opts,_ansible_console=True,_live_log=ctx.get('live_log')),cred,timeout)
     elif typ == 'proxmox':
         try:
             output=integrations.proxmox_task(opts,credential,timeout)

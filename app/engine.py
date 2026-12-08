@@ -3,7 +3,7 @@ import json
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from . import config, db, executor, notifications, dependencies, console_logs
+from . import config, db, executor, notifications, dependencies, console_logs, live_logs
 
 STOP = threading.Event()
 
@@ -61,14 +61,23 @@ def run_graph(steps, run_id, step_exec=executor.execute, variables=None, job_id=
         result = None
         for attempt in range(1, attempts+1):
             start = db.now()
+            live_finish = None
+            attempt_ctx = ctx
+            if step.get('type')=='ansible':
+                live_append,live_finish=live_logs.begin(run_id,step,attempt)
+                attempt_ctx=dict(ctx,live_log=live_append)
             try:
-                result = step_exec(step, ctx)
+                result = step_exec(step, attempt_ctx)
             except executor.StepError as exc:
                 result = {'status':'failed', 'exit_code':exc.code, 'output':exc.output}
             except Exception as exc:
                 # No tracebacks containing potential credential payloads in task output.
                 result = {'status':'failed','exit_code':1,'output':f'{type(exc).__name__}: exécution impossible'}
-            record_step(run_id, step, result['status'], result.get('exit_code'), result.get('output',''), attempt, start)
+            try:
+                record_step(run_id, step, result['status'], result.get('exit_code'), result.get('output',''), attempt, start)
+            finally:
+                if live_finish:
+                    live_finish()
             if result['status'] == 'success':
                 break
             if attempt < attempts:

@@ -325,3 +325,6 @@
 .matrix-variable-row{display:flex;width:100%;text-align:left;gap:6px;flex-direction:column;border:0;border-bottom:1px solid var(--stroke);background:transparent;color:var(--text);padding:8px;overflow-wrap:anywhere;cursor:pointer}
 .matrix-variable-row:hover{background:var(--field)}
 .matrix-variable-row span{color:var(--muted);font-size:11px}
+
+.run-live-output{background:var(--field);border:1px solid var(--stroke);border-radius:8px;padding:12px;max-height:420px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font-family:monospace;font-size:12px}
+.workflow-edge:hover path{stroke-width:3}

@@ -1036,6 +1036,19 @@ def read_run(run_id:int,request:Request, preview:bool=False):
     return dict(run,steps=[dict(s) for s in steps])
 
 
+@app.get('/api/runs/{run_id}/live')
+def read_live_run(run_id:int,request:Request):
+    from . import live_logs
+    user=security.require(request)
+    with db.session() as con:
+        run=con.execute('SELECT job_id,status FROM runs WHERE id=?',(run_id,)).fetchone()
+        if not run: raise HTTPException(404,'Exécution introuvable')
+        job=con.execute('SELECT id,acl_json FROM jobs WHERE id=?',(run['job_id'],)).fetchone()
+        if user['role']!='admin' and (not job or not security.can_job(user,db.obj(job,'acl_json'),'view')):
+            raise HTTPException(403,'Accès refusé')
+    return {'status':run['status'],'active':live_logs.snapshot(run_id) if run['status']=='running' else None}
+
+
 @app.get('/api/runs/{run_id}/steps/{step_run_id}/log')
 def download_step_log(run_id:int,step_run_id:int,request:Request, inline:bool=False):
     user=security.require(request)
