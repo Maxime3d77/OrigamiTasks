@@ -53,5 +53,25 @@ async function runScenario(response,hash=''){
   const failure=await runScenario({ok:false,status:401,json:async()=>({detail:'Identifiants incorrects'})});
   assert.equal(failure.navigated,undefined);
   assert.equal(failure.error,'Identifiants incorrects');
+
+  // Exercise the real SPA deep-link dispatcher without requiring a browser.
+  const source=fs.readFileSync(path.join(base,'static/app.js'),'utf8');
+  const begin=source.indexOf('function parseDeepLink('), end=source.indexOf('async function bootstrap()',begin);
+  assert(begin>=0&&end>begin);
+  const calls=[];
+  const location={hash:'#/runs/123',search:''};
+  const state={jobs:[{id:42,name:'Example',description:'Example',folder:'General',enabled:true,steps_json:[],permissions:{edit:true}},{id:43,name:'Read only',description:'',folder:'General',enabled:true,steps_json:[],permissions:{edit:false}}]};
+  const sandbox={window:{location},state,history:{replaceState(){}},showPage:p=>calls.push(['page',p]),openRun:async id=>calls.push(['run',id]),openEditor:id=>calls.push(['edit',id]),modal:title=>calls.push(['modal',title]),toast:msg=>calls.push(['toast',msg]),e:String,kindLabel:{}};
+  vm.createContext(sandbox);vm.runInContext(source.slice(begin,end),sandbox);
+  await sandbox.openStartupLocation();
+  assert.deepEqual(calls.splice(0),[['page','runs'],['run',123]]);
+  location.hash='#/jobs/42';await sandbox.openStartupLocation();
+  assert.deepEqual(calls.splice(0),[['page','jobs'],['edit',42]]);
+  location.hash='#/jobs/43';await sandbox.openStartupLocation();
+  assert.deepEqual(calls.splice(0),[['page','jobs'],['modal','Workflow #43 — Read only']]);
+  location.hash='#/jobs/99';await sandbox.openStartupLocation();
+  assert.deepEqual(calls.splice(0),[['page','jobs'],['toast','Workflow introuvable ou accès refusé']]);
+  location.hash='#/runs/123?token=bad';await sandbox.openStartupLocation();
+  assert.deepEqual(calls.splice(0),[['page','dashboard']]);
   console.log('login smoke: secure POST, no GET leakage, success and error paths OK');
 })().catch(ex=>{console.error(ex);process.exitCode=1});
