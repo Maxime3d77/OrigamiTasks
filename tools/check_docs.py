@@ -34,7 +34,8 @@ def check_docs():
         content=page.read_text(encoding='utf-8')
         assert len(content.strip()) > 500, f'{page.name}: page too short'
         # Fenced examples are source text, not documentation navigation links.
-        prose = re.sub(r'^```[^\n]*\n.*?^```[ \t]*
+        prose = re.sub(r'^```[^\n]*\n.*?^```[ \t]*$', '', content, flags=re.MULTILINE | re.DOTALL)
+        for link in re.findall(r'\]\(([^)]+)\)', prose):
             if link.startswith(('https://', 'http://','#','mailto:')): continue
             path = link.split('#', 1)[0]
             if not path: continue

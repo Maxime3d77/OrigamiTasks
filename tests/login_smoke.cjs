@@ -73,5 +73,21 @@ async function runScenario(response,hash=''){
   assert.deepEqual(calls.splice(0),[['page','jobs'],['toast','Workflow introuvable ou accès refusé']]);
   location.hash='#/runs/123?token=bad';await sandbox.openStartupLocation();
   assert.deepEqual(calls.splice(0),[['page','dashboard']]);
+
+  // Execute the actual notification template button handler.
+  const templateBegin=source.indexOf('function matrixInsert(');
+  const templateEnd=source.indexOf('async function previewMatrix()',templateBegin);
+  assert(templateBegin>=0&&templateEnd>templateBegin);
+  const message={value:'old notification',selectionStart:0,selectionEnd:0,focus(){},setRangeText(value,start,end){this.value=this.value.slice(0,start)+value+this.value.slice(end)}};
+  let approve=true;
+  const composer={ $:selector=>selector.includes('cfg_message')?message:null,confirm:()=>approve,toast:msg=>{throw Error(msg)} };
+  vm.createContext(composer);vm.runInContext(source.slice(templateBegin,templateEnd),composer);
+  composer.matrixInsert('matrix-template');
+  const expected="✅ **Exécution terminée**\n**Exécution :** [#{{ run.id }}]({{ run.url }})\n**Statut :** SUCCESS\n\n🔗 [Logs de l'exécution]({{ run.url }})\n📁 [Lien du workflow]({{ job.url }})";
+  assert.equal(message.value,expected);
+  composer.matrixInsert('matrix-links');
+  assert.equal(message.value,expected,'Adding links to the template must be idempotent');
+  approve=false;message.value='custom message';composer.matrixInsert('matrix-template');
+  assert.equal(message.value,'custom message');
   console.log('login smoke: secure POST, no GET leakage, success and error paths OK');
 })().catch(ex=>{console.error(ex);process.exitCode=1});

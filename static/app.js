@@ -1420,11 +1420,11 @@ function matrixInsert(action,value){
  else if(action==='matrix-template'){
   if(box.value.trim()&&!confirm('Remplacer le message par le modèle de notification ?'))return;
   start=0;end=box.value.length;
-  insert='✅ **Exécution terminée**\n**Exécution :** [#{{ run.id }}]({{ run.url }})\n**Statut :** SUCCESS\n\n🔗 [Logs de l’exécution]({{ run.url }})\n📁 [Lien du workflow]({{ job.url }})';
+  insert="✅ **Exécution terminée**\n**Exécution :** [#{{ run.id }}]({{ run.url }})\n**Statut :** SUCCESS\n\n🔗 [Logs de l'exécution]({{ run.url }})\n📁 [Lien du workflow]({{ job.url }})";
  }else if(action==='matrix-links'){
   start=0;end=box.value.length;
   insert=box.value.replace(/^(\*\*Exécution :\*\* *)#\{\{\s*run\.id\s*\}\}[ \t]*$/m,'$1[#{{ run.id }}]({{ run.url }})').replace(/^🔗 \[Lien vers la console\]\(https:\/\/tasks\.example\.org\)[ \t]*$/m,'').trimEnd();
-  if(!/\[Logs de l’exécution\]\(\{\{\s*run\.url\s*\}\}\)/.test(insert))insert+='\n\n🔗 [Logs de l’exécution]({{ run.url }})';
+  if(!/\[Logs de l['’]exécution\]\(\{\{\s*run\.url\s*\}\}\)/.test(insert))insert+="\n\n🔗 [Logs de l'exécution]({{ run.url }})";
   if(!/\]\(\{\{\s*(?:job|workflow)\.url\s*\}\}\)/.test(insert))insert+='\n📁 [Lien du workflow]({{ job.url }})';
   insert=insert.trimStart();
  }else{
