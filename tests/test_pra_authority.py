@@ -8,7 +8,7 @@ from app.pra_authority import (
 
 @pytest.fixture
 def protection():
-    return Protection("vm-sd-100", "SD-PP", 100, "AU-PP", 900100, "SD-PP",
+    return Protection("vm-site-a-100", "cluster-a-test", 100, "cluster-b-test", 900100, "cluster-a-test",
                       phase=Phase.READY)
 
 
@@ -22,14 +22,14 @@ def evidence(p, **changes):
 
 
 def test_standby_never_starts(protection):
-    assert not start_allowed(protection, "AU-PP", 1, True, True)
-    assert start_allowed(protection, "SD-PP", 1, True, True)
-    assert not start_allowed(protection, "SD-PP", 1, True, False)
-    assert not start_allowed(protection, "SD-PP", 1, False, True)
+    assert not start_allowed(protection, "cluster-b-test", 1, True, True)
+    assert start_allowed(protection, "cluster-a-test", 1, True, True)
+    assert not start_allowed(protection, "cluster-a-test", 1, True, False)
+    assert not start_allowed(protection, "cluster-a-test", 1, False, True)
 
 
 def test_migration_within_cluster_keeps_master(protection):
-    assert protection.node_moved("SD-PP", "sd-pistou") == protection
+    assert protection.node_moved("cluster-a-test", "node-a01") == protection
 
 
 @pytest.mark.parametrize("missing", [
@@ -38,25 +38,25 @@ def test_migration_within_cluster_keeps_master(protection):
 ])
 def test_no_promotion_without_evidence(protection, missing):
     with pytest.raises(PRAError):
-        promote(protection, "AU-PP", evidence(protection, **{missing: False}))
+        promote(protection, "cluster-b-test", evidence(protection, **{missing: False}))
 
 
 def test_stale_epoch_rejected(protection):
     with pytest.raises(PRAError):
-        promote(protection, "AU-PP", evidence(protection, current_epoch=0))
+        promote(protection, "cluster-b-test", evidence(protection, current_epoch=0))
 
 
 def test_failover_and_failback_require_new_fence(protection):
-    switched = promote(protection, "AU-PP", evidence(protection))
+    switched = promote(protection, "cluster-b-test", evidence(protection))
     assert switched.epoch == 2
-    assert switched.master_cluster_id == "AU-PP"
-    assert not start_allowed(switched, "SD-PP", 1, True, True)
-    assert start_allowed(switched, "AU-PP", 2, True, True)
+    assert switched.master_cluster_id == "cluster-b-test"
+    assert not start_allowed(switched, "cluster-a-test", 1, True, True)
+    assert start_allowed(switched, "cluster-b-test", 2, True, True)
     with pytest.raises(PRAError):
-        promote(switched, "SD-PP", evidence(switched, old_master_fenced=False))
-    returned = promote(switched, "SD-PP", evidence(switched, generation="generation-8"))
+        promote(switched, "cluster-a-test", evidence(switched, old_master_fenced=False))
+    returned = promote(switched, "cluster-a-test", evidence(switched, generation="generation-8"))
     assert returned.epoch == 3
-    assert returned.master_cluster_id == "SD-PP"
+    assert returned.master_cluster_id == "cluster-a-test"
 
 
 def test_manual_override_is_not_unsafe_bypass():
