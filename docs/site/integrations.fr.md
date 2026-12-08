@@ -30,7 +30,7 @@ Le format simple reste celui des workflows existants. L'envoi enrichi utilise `o
 
 ## Ansible
 
-Installer Ansible sur un **runner SSH dédié**, jamais dans le conteneur API. Déployer les playbooks autorisés dans `/opt/origamitasks/ansible/playbooks/` et les inventaires dans `/opt/origamitasks/ansible/inventories/`. Déclarer le fingerprint SSH et le credential du compte de service. Le bloc `ansible` accepte `playbook`, `inventory` relatifs, `limit`, `extra_vars` JSON, et `check` pour la simulation. Restreindre sudo et les accès du compte runner.
+Installer Ansible sur un **runner SSH dédié**, jamais dans le conteneur API. Sans répertoire de travail explicite, les anciens chemins `/opt/origamitasks/ansible/playbooks/` et `/opt/origamitasks/ansible/inventories/` sont conservés. Pour un dépôt existant, renseigner `workdir` (chemin absolu du dépôt distant), puis le playbook et l’inventaire relatifs ou absolus. `ansible_binary` permet de choisir un exécutable absolu ansible-playbook, `load_profile` charge le profil distant et `timeout` règle le délai dans la limite du serveur. `syntax_check` et `list_hosts` sont des modes de vérification exclusifs de `check`. Saisir la limite sans le préfixe `-l`. La synchronisation Git reste une étape SSH séparée. Déclarer le fingerprint SSH et le credential du compte de service. Le bloc `ansible` accepte `playbook`, `inventory`, `limit`, `extra_vars` JSON, et `check` pour la simulation. Restreindre sudo et les accès du compte runner.
 
 Exemple :
 

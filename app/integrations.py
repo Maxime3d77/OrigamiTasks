@@ -129,22 +129,57 @@ def matrix_message(opts, cred, run_id, step_id, timeout):
 
 
 def ansible_command(opts):
-    """Build only an allowlisted ansible-playbook invocation on the SSH runner."""
+    """Build a quoted ansible-playbook invocation on the SSH runner.
+
+    Without a workdir, preserve the original managed directory layout.
+    With an explicit workdir, use the existing remote repository and inventory.
+    All paths are remote, not local to the controller.
+    """
+    workdir = str(opts.get('workdir') or '').strip()
     playbook = str(opts.get('playbook') or '')
     inventory = str(opts.get('inventory') or '')
-    if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_./-]{0,180}\.ya?ml',playbook) or '..' in playbook.split('/') or playbook.startswith('/'):
-        raise IntegrationError('Playbook relatif invalide')
-    if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_./-]{0,180}',inventory) or '..' in inventory.split('/') or inventory.startswith('/'):
-        raise IntegrationError('Inventaire relatif invalide')
-    root = '/opt/origamitasks/ansible'
-    cmd=['ansible-playbook','-i',f'{root}/inventories/{inventory}',f'{root}/playbooks/{playbook}']
+    binary = str(opts.get('ansible_binary') or 'ansible-playbook').strip()
+
+    def path_ok(value, *, absolute=False, yaml=False):
+        if not value or len(value) > 1024 or any(ord(c) < 32 or ord(c) == 127 for c in value):
+            return False
+        if absolute and not value.startswith('/'):
+            return False
+        if value.startswith('-') or '..' in value.split('/'):
+            return False
+        return not yaml or value.lower().endswith(('.yml', '.yaml'))
+
+    if workdir:
+        if not path_ok(workdir, absolute=True):
+            raise IntegrationError('Répertoire de travail Ansible absolu invalide')
+        if not path_ok(playbook, yaml=True):
+            raise IntegrationError('Chemin du playbook Ansible invalide')
+        if not path_ok(inventory):
+            raise IntegrationError('Chemin de l’inventaire Ansible invalide')
+        # Prefix relative paths so neither can be interpreted as a CLI option.
+        playbook = playbook if playbook.startswith('/') else './'+playbook
+        inventory = inventory if inventory.startswith('/') else './'+inventory
+    else:
+        if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_./-]{0,180}\.ya?ml',playbook) or '..' in playbook.split('/'):
+            raise IntegrationError('Playbook relatif invalide ; renseigner un répertoire de travail pour les chemins personnalisés')
+        if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_./-]{0,180}',inventory) or '..' in inventory.split('/'):
+            raise IntegrationError('Inventaire relatif invalide ; renseigner un répertoire de travail pour les chemins personnalisés')
+        root = '/opt/origamitasks/ansible'
+        playbook, inventory = f'{root}/playbooks/{playbook}', f'{root}/inventories/{inventory}'
+
+    if binary != 'ansible-playbook' and (
+            not path_ok(binary, absolute=True) or binary.rsplit('/',1)[-1] != 'ansible-playbook'):
+        raise IntegrationError('Exécutable Ansible : chemin absolu vers ansible-playbook attendu')
+    cmd=[binary,'-i',inventory,playbook]
     if opts.get('limit'):
-        limit=str(opts['limit'])
-        if len(limit)>150 or any(c in limit for c in '\r\n\x00'):
-            raise IntegrationError('Limite Ansible invalide')
+        limit=str(opts['limit']).strip()
+        if not limit or len(limit)>150 or any(c in limit for c in '\r\n\x00') or limit.startswith('-'):
+            raise IntegrationError('Limite Ansible invalide : saisir les hôtes/groupes sans -l')
         cmd += ['--limit',limit]
-    if bool(opts.get('check')):
-        cmd.append('--check')
+    modes = [flag for key, flag in (('check','--check'),('syntax_check','--syntax-check'),('list_hosts','--list-hosts')) if opts.get(key) is True]
+    if len(modes)>1:
+        raise IntegrationError('Sélectionner un seul mode Ansible : simulation, syntaxe ou liste des hôtes')
+    cmd.extend(modes)
     variables=opts.get('extra_vars') or '{}'
     if isinstance(variables,str):
         try: variables=json.loads(variables)
@@ -153,8 +188,12 @@ def ansible_command(opts):
         raise IntegrationError('extra_vars JSON invalide')
     if variables:
         cmd += ['--extra-vars', json.dumps(variables,separators=(',',':'),ensure_ascii=True)]
-    # shlex.quote ensures remote shell cannot interpret fields as shell fragments.
-    return ' '.join(shlex.quote(x) for x in cmd)
+    command = ' '.join(shlex.quote(x) for x in cmd)
+    if workdir:
+        command = 'cd -- '+shlex.quote(workdir)+' && '+command
+    if opts.get('load_profile') is True:
+        command = 'bash -c '+shlex.quote('set -e; if [ -f "$HOME/.profile" ]; then . "$HOME/.profile"; fi; '+command)
+    return command
 
 
 def proxmox_request(origin, cred, path, timeout=20, method='GET', data=None):

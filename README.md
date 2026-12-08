@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/Maxime3d77/OrigamiTasks/actions/workflows/ci.yml/badge.svg)](https://github.com/Maxime3d77/OrigamiTasks/actions/workflows/ci.yml)
 
-**OrigamiTasks v0.3.52-rc1** est un ordonnanceur auto-hébergé de workflows Windows et Linux.
+**OrigamiTasks v0.3.53-rc1** est un ordonnanceur auto-hébergé de workflows Windows et Linux.
 Son périmètre : planification CRON, exécutions manuelles/webhook et dépendances entre workflows, tâches SSH/Windows,
 branches conditionnelles, agents, journal d'exécution, coffre de secrets, LDAP/AD,
 notifications, transformations JSON/CSV et intégrations API, notamment Proxmox VE.

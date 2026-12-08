@@ -28,7 +28,7 @@ Existing workflows retain plain text. Rich delivery uses `org.matrix.custom.html
 
 ## Ansible
 
-Use a **dedicated SSH runner**, not the API container, with Ansible installed. Place approved playbooks under `/opt/origamitasks/ansible/playbooks/` and inventories under `/opt/origamitasks/ansible/inventories/` on that runner. Register its verified SSH host key and service credential. Workflow step `ansible` accepts relative `playbook` and `inventory`, `limit`, `extra_vars` JSON, and `check` for dry-run. Restrict runner's user, filesystem access and sudo policy.
+Use a **dedicated SSH runner**, not the API container, with Ansible installed. Without an explicit working directory, the original `/opt/origamitasks/ansible/playbooks/` and `/opt/origamitasks/ansible/inventories/` layout remains supported. For an existing repository, set the absolute remote `workdir` and relative or absolute playbook and inventory paths. Optional `ansible_binary` selects an absolute ansible-playbook executable, `load_profile` loads the remote user profile, and `timeout` controls the deadline within the server limit. `syntax_check` and `list_hosts` are exclusive alternatives to `check`. Enter the host limit without `-l`. Git synchronization remains a separate SSH step. Register its verified SSH host key and service credential. Workflow step `ansible` accepts `playbook` and `inventory`, `limit`, `extra_vars` JSON, and `check` for dry-run. Restrict runner's user, filesystem access and sudo policy.
 
 Example configuration:
 
