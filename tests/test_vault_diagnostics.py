@@ -72,8 +72,7 @@ def test_ftp_explicit_tls_auth_only_and_no_transfer(monkeypatch):
     assert result["checks"][1]["status"] == "not_tested"
 
 
-def test_matrix_whoami_uses_token_only_for_allowlisted_https(monkeypatch):
-    monkeypatch.setattr(config,"MATRIX_ALLOWED_HOSTS","matrix.example.org")
+def test_matrix_whoami_uses_admin_saved_https_profile_without_env(monkeypatch):
     calls=[]
     class Response:
         status_code=200
@@ -91,8 +90,10 @@ def test_matrix_whoami_uses_token_only_for_allowlisted_https(monkeypatch):
     assert result["ok"]
     assert calls == [("https://matrix.example.org/_matrix/client/v3/account/whoami",
                       "Bearer secret-token")]
-    with pytest.raises(t.ConnectionTestError,match="autorisé"):
-        t.run("matrix",{"homeserver":"https://elsewhere.example.org","token":"secret-token"})
+    with pytest.raises(t.ConnectionTestError,match="invalide"):
+        t.run("matrix",{"homeserver":"http://matrix.example.org","token":"secret-token"})
+    with pytest.raises(t.ConnectionTestError,match="invalide"):
+        t.run("matrix",{"homeserver":"https://localhost","token":"secret-token"})
 
 
 def test_proxmox_uses_protected_read_endpoint_no_vm_actions(monkeypatch):
