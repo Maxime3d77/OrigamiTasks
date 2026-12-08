@@ -49,18 +49,3 @@ def check_docs():
 
 if __name__ == '__main__':
     check_docs()
-, '', content, flags=re.MULTILINE | re.DOTALL)
-        for link in re.findall(r'\]\(([^)]+)\)', prose):
-            if link.startswith(('https://', 'http://','#','mailto:')): continue
-            path = link.split('#', 1)[0]
-            if not path: continue
-            assert (page.parent/path).exists(), f'{page.name}: broken link to {path}'
-    readme=(ROOT/'README.md').read_text(encoding='utf-8')
-    for fragment in ('mkdocs.yml','docs/site/index.md','docs/site/index.fr.md'):
-        assert fragment in readme, f'README missing link: {fragment}'
-    changelog=(DOCS/'changelog.md').read_text()
-    assert '0.2.0' in changelog and '0.2.0' in (DOCS/'changelog.fr.md').read_text()
-    print(f'OK: {len(english)} EN + {len(french)} FR documentation pages; {len(types)} adapter types documented in both languages')
-
-if __name__ == '__main__':
-    check_docs()
