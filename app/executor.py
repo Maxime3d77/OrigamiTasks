@@ -187,14 +187,18 @@ def _ssh(command, opts, cred, timeout):
         start = time.monotonic()
         budget = config.MAX_LOG_BYTES * 4
         cancel_sent=None
+        last_cancel_check=0.0
         while not ch.exit_status_ready() or ch.recv_ready() or ch.recv_stderr_ready():
-            if controlled and cancel_sent is None and cancel():
-                cancel_sent=time.monotonic()
-                try:
-                    ch.sendall(b'cancel\n')
-                except Exception:
-                    flush()
-                    raise StepError('Arrêt distant non confirmé',output=scrub(capture.text()+'\nArrêt distant non confirmé : vérifier le runner',cred,config.MAX_ANSIBLE_LOG_BYTES),code=130) from None
+            now=time.monotonic()
+            if controlled and cancel_sent is None and now-last_cancel_check>=.2:
+                last_cancel_check=now
+                if cancel():
+                    cancel_sent=now
+                    try:
+                        ch.sendall(b'cancel\n')
+                    except Exception:
+                        flush()
+                        raise StepError('Arrêt distant non confirmé',output=scrub(capture.text()+'\nArrêt distant non confirmé : vérifier le runner',cred,config.MAX_ANSIBLE_LOG_BYTES),code=130) from None
             if cancel_sent is not None and time.monotonic()-cancel_sent>8:
                 flush()
                 ch.close()
@@ -220,7 +224,7 @@ def _ssh(command, opts, cred, timeout):
         if extended:
             flush()
             if cancel_sent is not None:
-                message='Arrêt du groupe Ansible demandé et confirmé par le runner' if code==130 else 'Arrêt distant non confirmé (code '+str(code)+') : vérifier le runner'
+                message='Le runner a confirmé la procédure d’arrêt du groupe Ansible ; vérifier les opérations déjà lancées sur les hôtes' if code==130 else 'Arrêt distant non confirmé (code '+str(code)+') : vérifier le runner'
                 raise StepError(message,output=scrub(capture.text()+'\n'+message,cred,config.MAX_ANSIBLE_LOG_BYTES),code=130)
             return code, capture.text()
         out = b''.join(chunks).decode(errors='replace')
@@ -233,6 +237,8 @@ def _ssh(command, opts, cred, timeout):
 
 def execute(step, ctx):
     typ = step.get('type')
+    if callable(ctx.get('cancel_check')) and ctx['cancel_check']():
+        raise StepError('Annulation avant lancement de l’étape',code=130)
     raw = step.get('config') or {}
     if typ == 'matrix' and raw.get('console_url'):
         ctx = dict(ctx, console_url=raw['console_url'])
@@ -342,7 +348,11 @@ def execute(step, ctx):
         code, output = 0, f'Variable {name} définie'
     elif typ == 'delay':
         seconds = min(max(int(opts.get('seconds', 1)), 0), 300)
-        time.sleep(seconds)
+        deadline=time.monotonic()+seconds
+        while time.monotonic()<deadline:
+            if callable(ctx.get('cancel_check')) and ctx['cancel_check']():
+                raise StepError('Attente annulée',code=130)
+            time.sleep(min(.2,max(0,deadline-time.monotonic())))
         code, output = 0, f'Pause {seconds}s terminée'
     elif typ == 'http':
         headers = dict(opts.get('headers') or {})

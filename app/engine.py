@@ -81,7 +81,7 @@ def run_graph(steps, run_id, step_exec=executor.execute, variables=None, job_id=
                 # No tracebacks containing potential credential payloads in task output.
                 result = {'status':'failed','exit_code':1,'output':f'{type(exc).__name__}: exécution impossible'}
             stopping=cancelled()
-            if stopping:
+            if stopping and result.get('exit_code')==130:
                 result=dict(result,status='cancelled')
             try:
                 record_step(run_id, step, result['status'], result.get('exit_code'), result.get('output',''), attempt, start)
@@ -141,16 +141,13 @@ def take():
 
 
 def process(run):
-    last_check=0.0
     stopped=False
     def cancel_check():
-        nonlocal last_check,stopped
-        now=time.monotonic()
-        if not stopped and now-last_check>=.2:
+        nonlocal stopped
+        if not stopped:
             with db.session() as con:
                 row=con.execute('SELECT status FROM runs WHERE id=?',(run['id'],)).fetchone()
             stopped=not row or row['status'] in ('cancelling','cancelled')
-            last_check=now
         return stopped
     try:
         steps = json.loads(run['steps_snapshot'])

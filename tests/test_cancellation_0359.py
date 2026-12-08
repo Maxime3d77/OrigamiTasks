@@ -45,3 +45,37 @@ def test_cancel_graph_no_failure_branch_or_retry(monkeypatch):
     assert calls==['one']
     assert recorded[0][2]=='cancelled'
     assert recorded[0][4]=='partial output'
+
+
+def test_cancel_api_permissions_and_states(monkeypatch):
+    from app import db, security
+    from app.main import app
+    from fastapi.testclient import TestClient
+    db.initialize()
+    with db.session() as con:
+        ids=[con.execute(
+            "INSERT INTO runs (job_name,steps_snapshot,status,trigger,requested_by,queued_at) VALUES (?,?,?,?,?,?)",
+            ('Cancel test','[]',status,'manual','test',db.now())).lastrowid
+            for status in ('queued','running','success')]
+    try:
+        client=TestClient(app)
+        url=lambda n:f'/api/runs/{ids[n]}/cancel'
+        assert client.post(url(0)).status_code==401
+        monkeypatch.setattr(security,'require',lambda *a,**kw:{'role':'operator','username':'test','groups_json':[]})
+        assert client.post(url(0)).status_code==403
+        monkeypatch.setattr(security,'require',lambda *a,**kw:{'role':'admin','username':'test'})
+        assert client.post(url(0)).json()['status']=='cancelled'
+        assert client.post(url(0)).json()['status']=='cancelled'
+        assert client.post(url(1)).json()['status']=='cancelling'
+        assert client.post(url(2)).status_code==409
+        with db.session() as con:
+            row=con.execute('SELECT * FROM runs WHERE id=?',(ids[1],)).fetchone()
+        monkeypatch.setattr(engine.notifications,'send',lambda *a:('disabled',''))
+        engine.process(dict(row))
+        with db.session() as con:
+            row=con.execute('SELECT status,finished_at FROM runs WHERE id=?',(ids[1],)).fetchone()
+        assert row['status']=='cancelled'
+        assert row['finished_at']
+    finally:
+        with db.session() as con:
+            con.executemany('DELETE FROM runs WHERE id=?',[(i,) for i in ids])
