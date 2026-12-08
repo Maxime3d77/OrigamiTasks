@@ -87,7 +87,7 @@ def test_datacenter_crud_and_task_catalog(monkeypatch):
         cred_id=secret.json()['id']
         bad=c.post('/api/datacenters',headers=headers,json={'name':'invalid','url':'https://unapproved.local:8006','credential_id':cred_id})
         assert bad.status_code==422
-        added=c.post('/api/datacenters',headers=headers,json={'name':'DC-AU','url':'https://pve.example.org:8006','credential_id':cred_id})
+        added=c.post('/api/datacenters',headers=headers,json={'name':'DC-SITE_B','url':'https://pve.example.org:8006','credential_id':cred_id})
         assert added.status_code==200,added.text
         dcid=added.json()['id']
         listed=c.get('/api/datacenters')
@@ -103,7 +103,7 @@ def test_datacenter_crud_and_task_catalog(monkeypatch):
 
 def test_proxmox_power_fail_closed(monkeypatch):
     monkeypatch.setattr(config,'ALLOW_PROXMOX_ACTIONS',False)
-    monkeypatch.setattr(integrations,'configured_datacenter',lambda _: {'name':'AU','url':'https://pve.example.org:8006','credential_id':1})
+    monkeypatch.setattr(integrations,'configured_datacenter',lambda _: {'name':'SITE_B','url':'https://pve.example.org:8006','credential_id':1})
     with pytest.raises(integrations.IntegrationError,match='désactivées'):
         integrations.proxmox_task({'datacenter_id':1,'action':'start','node':'n1','vmid':106,'approved':True},lambda _: {'username':'test'},10)
     with pytest.raises(integrations.IntegrationError,match='non autorisée'):

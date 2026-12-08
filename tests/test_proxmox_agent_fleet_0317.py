@@ -19,7 +19,7 @@ def login(client):
 
 def setup_dc(client,headers):
     result=client.post('/api/datacenters',headers=headers,json={
-        'name':'SD-PROD-FLEET-0317','kind':'cluster',
+        'name':'SITE_A-PROD-FLEET-0317','kind':'cluster',
         'url':'https://node-a.example.org:8006',
         'token_username':'svc@pve!fleet','token_secret':'not-real-token-for-test-0317'
     })
@@ -103,11 +103,11 @@ def test_cluster_group_preview_and_agent_batch_fail_closed(monkeypatch):
             ssh_group=next(x for x in found['groups'] if x['id']==group_id)
             assert ssh_group['server_count']==2
             renamed=client.put('/api/ssh/groups/'+str(group_id),headers=headers,
-                               json={'name':'SD production renommé','description':'Découverte automatique'})
+                               json={'name':'SITE_A production renommé','description':'Découverte automatique'})
             assert renamed.status_code==200,renamed.text
             current=client.get('/api/ssh/inventory').json()
             edited=next(x for x in current['groups'] if x['id']==group_id)
-            assert edited['name']=='SD production renommé'
+            assert edited['name']=='SITE_A production renommé'
             assert edited['server_count']==2 and edited['managed_proxmox'] is True
             refused=client.put('/api/ssh/groups/'+str(group_id),headers=headers,
                                json={'name':'Autre','servers':[]})
