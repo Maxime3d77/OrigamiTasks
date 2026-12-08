@@ -1420,17 +1420,20 @@ function connectionModeWidget(step){
   +'</select></div><p class="hint">'+e(help[mode]||'')+'</p></div>';
 }
 function matrixVariableItems(){
- const items=[['run.id','Numéro de l’exécution'],['run.url','Lien des logs'],['run.status','Dernier résultat métier hors Matrix'],['last.status','Résultat de la dernière étape'],['job.id','Identifiant du workflow'],['job.url','Lien du workflow'],['workflow.id','Alias de job.id'],['workflow.url','Alias de job.url'],['var.nom','Variable de workflow (remplacer nom)']];
- for(const step of state.editor?.steps_json||[]){
-  if(!step.id)continue;
-  if(step.type==='set_variable'&&/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(step.config?.name||''))items.push(['var.'+step.config.name,'Variable : '+step.name]);
-  if(step===state.editor.steps_json[state.selectedStep])continue;
-  for(const [suffix,desc] of [['status','statut'],['exit_code','code retour'],['output','sortie (extrait limité)']])items.push(['steps.'+step.id+'.'+suffix,step.name+' — '+desc]);
+ const items=[['run.id','Numéro de l’exécution','123'],['run.url','Lien vers le journal','Lien cliquable vers les logs'],['run.status','Résultat de la tâche métier','SUCCESS ou FAILED'],['last.status','Résultat de la dernière étape','SUCCESS ou FAILED'],['job.id','Numéro du workflow','42'],['job.url','Lien vers le workflow','Lien cliquable vers le workflow']];
+ for(const [i,step] of (state.editor?.steps_json||[]).entries()){
+  if(!step.id||i===state.selectedStep)continue;
+  if(step.type==='set_variable'&&/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(step.config?.name||''))items.push(['var.'+step.config.name,'Variable : '+step.name,'Valeur définie par le workflow','custom']);
+  for(const [suffix,desc,example] of [['status','Résultat','success / failed / skipped'],['exit_code','Code retour','0 = réussite ; autre code = selon la commande'],['output','Extrait de la sortie','Texte du journal (attention aux données sensibles)']])items.push(['steps.'+step.id+'.'+suffix,desc,example,'step',i+1,step.name]);
  }
  return items;
 }
 function matrixVariableHelp(){
- return '<details class="matrix-variable-help"><summary title="Variables disponibles" aria-label="Afficher les variables Matrix">?</summary><div class="matrix-variable-panel"><b>Variables disponibles</b><p class="hint">Cliquez pour insérer au curseur. Les résultats d’étapes non exécutées sont vides. Ne transmettez pas de sorties sensibles dans Matrix.</p>'+matrixVariableItems().map(([key,label])=>'<button type="button" class="matrix-variable-row" data-action="matrix-variable" data-value="'+e(key)+'"><code>'+e('{{ '+key+' }}')+'</code><span>'+e(label)+'</span></button>').join('')+'</div></details>';
+ const items=matrixVariableItems();
+ const row=([key,label,example])=>'<button type="button" class="matrix-variable-row" data-action="matrix-variable" data-value="'+e(key)+'"><strong>'+e(label)+'</strong><span>'+e(example)+'</span><code>'+e('{{ '+key+' }}')+'</code></button>';
+ const stepGroups=new Map();
+ for(const item of items.filter(x=>x[3]==='step')){const group=stepGroups.get(item[4])||[];group.push(item);stepGroups.set(item[4],group);}
+ return '<details class="matrix-variable-help"><summary title="Afficher les variables Matrix">? Variables</summary><div class="matrix-variable-panel"><b>Insérer une information automatique</b><p class="hint">Cliquez sur le nom souhaité. OrigamiTasks remplace la variable par sa valeur au moment de l’envoi. Une étape non exécutée renvoie une valeur vide.</p>'+items.filter(x=>!x[3]||x[3]==='custom').map(row).join('')+'<details class="matrix-variable-advanced"><summary>Variables des étapes (avancé)</summary>'+Array.from(stepGroups.values()).map(group=>'<details><summary>Étape '+group[0][4]+' — '+e(group[0][5])+'</summary>'+group.map(row).join('')+'</details>').join('')+'</details><details class="matrix-variable-advanced"><summary>Autres variables (avancé)</summary>'+row(['workflow.id','Alias du numéro du workflow','Identique à job.id'])+row(['workflow.url','Alias du lien du workflow','Identique à job.url'])+row(['var.nom','Variable personnalisée','Remplacer nom par la variable définie'])+'</details></div></details>';
 }
 function matrixMessageField(value,format){
  const rich=format==='markdown';
@@ -1442,7 +1445,7 @@ function matrixMessageField(value,format){
  +'<button type="button" class="btn tiny" data-action="matrix-template" data-value="success">✅ Modèle réussite</button><button type="button" class="btn tiny" data-action="matrix-template" data-value="failed">❌ Modèle échec</button><button type="button" class="btn tiny" data-action="matrix-links">🔗 Liens workflow / exécution</button></div>'
  +'<div class="matrix-toolbar matrix-emojis" role="group" aria-label="Insérer un emoji">'+emojis.map(v=>'<button type="button" class="btn tiny" data-action="matrix-emoji" data-value="'+e(v)+'" aria-label="Insérer '+e(v)+'">'+e(v)+'</button>').join('')+'</div>'
  +'<textarea name="cfg_message" rows="8" maxlength="15000" placeholder="Saisir le message Matrix...">'+e(value)+'</textarea>'
- +'<p class="hint">Variables : <code>{{ run.id }}</code>, <code>{{ run.url }}</code>, <code>{{ run.status }}</code>, <code>{{ last.status }}</code>, <code>{{ job.id }}</code>, <code>{{ job.url }}</code>, <code>{{ var.nom }}</code>, <code>{{ steps.ID.output }}</code>, <code>{{ steps.ID.status }}</code>. run.status : dernier résultat métier hors Matrix (avant la fin réelle du workflow) ; last.status : dernière étape terminée. Les sauts de ligne et les emojis sont conservés.</p>'
+ +'<p class="hint">Utilisez ? Variables pour insérer un numéro, un lien ou un résultat. Le statut métier est celui de la dernière opération hors Matrix, avant la fin du workflow.</p>'
  +'<div class="matrix-preview-tools" data-matrix-rich '+(rich?'':'hidden')+'><button type="button" class="btn tiny" data-action="matrix-preview">👁 Aperçu du message</button><span class="hint">Aperçu sans envoi ; liens d’exemple, autres variables non résolues.</span></div>'
  +'<div class="matrix-preview" aria-live="polite" hidden></div></div>';
 }
@@ -1505,10 +1508,15 @@ async function previewMatrix(){
   preview.textContent='';for(const child of parsed.body.childNodes)append(child,preview);
  }catch(ex){if(preview.isConnected)preview.textContent=ex.message;}
 }
+function ansibleMode(cfg){
+ const selected=['check','syntax_check','list_hosts'].filter(k=>cfg[k]===true);
+ return selected.length>1?'invalid':selected[0]||'execute';
+}
 function stepConfigFields(step){
  const schema=CONNECTION_STEP_TYPES[step.type],mode=stepConnectionMode(step);
  const fields=FIELDS[step.type]||[];
  return connectionModeWidget(step)+(step.type==='ansible'?'<div class="notice full">Répertoire de travail vide : anciens chemins /opt/origamitasks/ansible/playbooks et inventories. Renseigner un répertoire de travail absolu pour réutiliser un dépôt existant. Ne pas saisir -l dans la limite ; choisir un seul mode de vérification. Timeout par défaut : 60 s.</div>':'')+fields.filter(([key])=>{
+  if(step.type==='ansible'&&['syntax_check','list_hosts'].includes(key))return false;
   if(!schema)return true;
   if(key==='credential_id')return (step.type==='email'||step.type==='http')?mode==='vault':true;
   if(step.type==='email'&&key==='ssl'&&step.config?.connection_mode)return false;
@@ -1521,6 +1529,7 @@ function stepConfigFields(step){
   if(type==='matrix-format')return selectField(label,'cfg_'+key,[['plain','Texte simple'],['markdown','Texte enrichi (Markdown)']],value||'plain');
   if(type==='matrix-message')return matrixMessageField(value,step.config?.message_format);
   if(type==='textarea')return '<div class="field full"><span>'+e(label)+'</span><textarea name="cfg_'+e(key)+'">'+e(value)+'</textarea></div>';
+  if(step.type==='ansible'&&key==='check'){const mode=ansibleMode(step.config||{});return '<div class="field full"><span>Mode d’exécution Ansible</span><select name="cfg_ansible_mode">'+option([...(mode==='invalid'?[['invalid','Configuration incompatible — choisir un mode']]:[]),['execute','Exécution réelle — applique les modifications'],['check','Simulation — --check'],['syntax_check','Vérification de syntaxe — --syntax-check'],['list_hosts','Lister les hôtes — --list-hosts']],mode)+'</select><p class="hint">Un seul mode. La simulation peut exécuter des tâches qui imposent check_mode: false. La synchronisation Git reste réelle.</p></div>';}
   if(type==='checkbox')return field(label,'cfg_'+key,value,'checkbox');
   if(type==='agent')return selectField(label,'cfg_'+key,[['','— Sélectionner —'],...state.agents.filter(a=>a.enrolled&&!a.revoked).map(a=>[a.id,a.name+' ('+a.platform+')'])],value);
   if(type==='datacenter')return selectField(label,'cfg_'+key,[['','— Sélectionner —'],...state.datacenters.map(d=>[d.id,d.name])],value);
@@ -1548,7 +1557,7 @@ function notificationFields(job){
 
 function renderEditor(){const j=state.editor;const selected=j.steps_json[state.selectedStep];const body=`<div class="editor-meta">${field('Nom du workflow','job_name',j.name)}${folderEditorField(j.folder)}${field('Tags (séparés par des virgules)','job_tags',j.tags_json.join(', '))}</div><div class="editor-meta"><div class="field"><span>Description</span><input name="job_description" value="${e(j.description)}"></div>${scheduleFields(j.schedule_json||{})}</div><div class="editor-meta">${groupEditorField('Groupes lecture','view',j.acl_json.view)}${groupEditorField('Groupes exécution','run',j.acl_json.run)}${groupEditorField('Groupes modification','edit',j.acl_json.edit)}</div>${notificationFields(j)}<div class="field checkbox"><input type="checkbox" name="job_enabled" ${j.enabled?'checked':''}><span>Workflow actif</span></div><div class="editor-columns"><section class="editor-graph"><div class="panel-title"><h2>Graphe d’exécution</h2><span class="hint">Succès / échec</span></div><div class="graph-toolbar" role="group" aria-label="Zoom et déplacement du graphe"><button type="button" class="btn tiny" data-action="graph-zoom-out" title="Dézoomer" aria-label="Dézoomer">−</button><output id="graphZoomValue" aria-live="polite">${Math.round((state.graphZoom||1)*100)} %</output><button type="button" class="btn tiny" data-action="graph-zoom-in" title="Zoomer" aria-label="Zoomer">＋</button><button type="button" class="btn tiny" data-action="graph-zoom-reset">100 %</button><button type="button" class="btn tiny" data-action="graph-fit-width">Adapter largeur</button><button type="button" class="btn tiny" data-action="graph-fit-all">Vue globale</button></div><p class="graph-help">Déplacer : glisser le fond · Zoom : Ctrl + molette ou boutons</p><div class="graph-legend"><span>OK : étape réussie</span><span>KO : étape échouée</span></div><p class="graph-help">END = workflow réussi · FAIL = workflow en échec. Les numéros indiquent les destinations.</p><div class="graph-surface" id="workflowGraph">${renderGraph(j.steps_json,state.selectedStep)}</div><div class="step-list">${j.steps_json.map((s,i)=>`<button class="step-pill ${i===state.selectedStep?'selected':''}" data-action="select-step" data-index="${i}">${i+1}. ${e(s.name)}<small>${e(kindLabel[s.type])}</small></button>`).join('')}</div></section><section class="editor-side"><div class="panel-title"><h2>Configurer l’étape ${state.selectedStep+1}</h2><span class="hint">${j.steps_json.length} étapes</span></div><div class="editor-actions"><button class="btn tiny" data-action="add-step">＋ Ajouter</button><button class="btn tiny" data-action="add-success-step">＋ Si réussite</button><button class="btn tiny failure-add" data-action="add-failure-step">＋ Si échec</button><button class="btn tiny" data-action="step-up">↑</button><button class="btn tiny" data-action="step-down">↓</button><button class="btn tiny danger" data-action="delete-step">Supprimer</button></div><div class="form-grid">${field('Nom de l’étape','step_name',selected.name)}${selectField('Type','step_type',kinds.map(k=>[k,kindLabel[k]]),selected.type)}</div><div class="subheading">Paramètres de la tâche</div><div class="step-config">${stepConfigFields(selected)}</div><div class="divider"></div><div class="subheading">Gestion des erreurs</div><div class="form-grid">${field('Nouvelles tentatives (0–5)','step_retries',selected.retries||0,'number')}${field('Attente entre tentatives (s)','step_retry_delay',selected.retry_delay??2,'number')}</div><div class="divider"></div><div class="subheading">Branches de réussite / échec</div><p class="hint">En cas d’échec, le moteur suit la branche rouge. Cliquez sur « ＋ Si échec » pour créer une tâche reliée automatiquement.</p><div class="form-grid">${branches(selected)}</div><div class="divider"></div><div class="subheading">Condition avant exécution</div><div class="field checkbox"><input name="cond_enabled" type="checkbox" ${selected.condition?.enabled?'checked':''}><span>Activer cette condition</span></div><div class="form-grid">${selectField('Source','cond_source',[['last_status','État de la précédente étape'],['last_exit_code','Code retour précédent'],['last_output','Sortie précédente'],['variable','Variable']],selected.condition?.source||'last_status')}${selectField('Comparaison','cond_operator',[['equals','Égal'],['not_equals','Différent'],['contains','Contient'],['not_contains','Ne contient pas'],['exists','Existe']],selected.condition?.operator||'equals')}${field('Valeur attendue','cond_value',selected.condition?.value||'')}${field('Nom de la variable','cond_key',selected.condition?.key||'')}</div></section></div>`;
 modal(j.id?'Modifier le workflow':'Nouveau workflow',body,`<button class="btn" data-action="modal-close">Annuler</button>${j.id&&roleAdmin()?`<button class="btn danger" data-action="delete-job" data-id="${j.id}">Supprimer</button>`:''}<button class="btn primary" data-action="save-job">✓ Enregistrer</button>`,true);showScheduleMode();restoreGraphViewport()}
-function captureEditor(){const root=$('.modal');if(!root||!state.editor)return;saveGraphViewport();const get=n=>root.querySelector(`[name="${n}"]`),v=n=>get(n)?.value??'',ck=n=>!!get(n)?.checked;const j=state.editor;j.name=v('job_name');j.folder=v('job_folder');j.description=v('job_description');j.tags_json=v('job_tags').split(',').map(x=>x.trim()).filter(Boolean);j.schedule_json=captureSchedule(v);j.enabled=ck('job_enabled');j.acl_json=Object.fromEntries(['view','run','edit'].map(k=>[k,v('acl_'+k).split(',').map(x=>x.trim().toLowerCase()).filter(Boolean)]));if(roleAdmin()){j.notification_json=ck('notify_enabled')?{enabled:true,credential_id:Number(v('notify_smtp')||0),recipients:v('notify_recipients'),on_success:ck('notify_success'),on_failure:ck('notify_failure')}:{}}const s=j.steps_json[state.selectedStep];s.name=v('step_name');s.type=v('step_type');s.retries=Number(v('step_retries')||0);s.retry_delay=Number(v('step_retry_delay')||2);s.on_success=v('on_success');s.on_failure=v('on_failure');s.condition={enabled:ck('cond_enabled'),source:v('cond_source'),operator:v('cond_operator'),value:v('cond_value'),key:v('cond_key')};const keys=(FIELDS[s.type]||[]).map(x=>x[0]);const cfg={...s.config};for(const key of keys){const element=get('cfg_'+key);if(element){cfg[key]=element.type==='checkbox'?element.checked:element.type==='number'?Number(element.value||0):element.value}}const mode=get('cfg_connection_mode');if(mode)cfg.connection_mode=mode.value;s.config=cfg}
+function captureEditor(){const root=$('.modal');if(!root||!state.editor)return;saveGraphViewport();const get=n=>root.querySelector(`[name="${n}"]`),v=n=>get(n)?.value??'',ck=n=>!!get(n)?.checked;const j=state.editor;j.name=v('job_name');j.folder=v('job_folder');j.description=v('job_description');j.tags_json=v('job_tags').split(',').map(x=>x.trim()).filter(Boolean);j.schedule_json=captureSchedule(v);j.enabled=ck('job_enabled');j.acl_json=Object.fromEntries(['view','run','edit'].map(k=>[k,v('acl_'+k).split(',').map(x=>x.trim().toLowerCase()).filter(Boolean)]));if(roleAdmin()){j.notification_json=ck('notify_enabled')?{enabled:true,credential_id:Number(v('notify_smtp')||0),recipients:v('notify_recipients'),on_success:ck('notify_success'),on_failure:ck('notify_failure')}:{}}const s=j.steps_json[state.selectedStep];s.name=v('step_name');s.type=v('step_type');s.retries=Number(v('step_retries')||0);s.retry_delay=Number(v('step_retry_delay')||2);s.on_success=v('on_success');s.on_failure=v('on_failure');s.condition={enabled:ck('cond_enabled'),source:v('cond_source'),operator:v('cond_operator'),value:v('cond_value'),key:v('cond_key')};const keys=(FIELDS[s.type]||[]).map(x=>x[0]);const cfg={...s.config};for(const key of keys){const element=get('cfg_'+key);if(element){cfg[key]=element.type==='checkbox'?element.checked:element.type==='number'?Number(element.value||0):element.value}}const ansible=get('cfg_ansible_mode');if(s.type==='ansible'&&ansible&&ansible.value!=='invalid'){for(const k of ['check','syntax_check','list_hosts'])cfg[k]=ansible.value===k;}const mode=get('cfg_connection_mode');if(mode)cfg.connection_mode=mode.value;s.config=cfg}
 
 function saveGraphViewport(){
  const el=document.getElementById('workflowGraph');
@@ -1655,9 +1664,75 @@ function renderGraph(steps,index){
  }
  return svg+'</svg>';
 }
-async function saveEditor(){captureEditor();const j=state.editor;if(!j.name.trim())return toast('Saisis un nom de workflow',false);try{if(j.id){await api('/jobs/'+j.id,'PUT',j)}else await api('/jobs','POST',j);toast('Workflow enregistré');closeModal();await refresh();showPage('jobs')}catch(ex){toast(ex.message,false)}}
+async function saveEditor(){captureEditor();const j=state.editor;if(j.steps_json.some(s=>s.type==='ansible'&&ansibleMode(s.config||{})==='invalid'))return toast('Choisir un seul mode d’exécution pour chaque étape Ansible',false);if(!j.name.trim())return toast('Saisis un nom de workflow',false);try{if(j.id){await api('/jobs/'+j.id,'PUT',j)}else await api('/jobs','POST',j);toast('Workflow enregistré');closeModal();await refresh();showPage('jobs')}catch(ex){toast(ex.message,false)}}
 async function runJob(id){try{const r=await api('/jobs/'+id+'/run','POST');toast('Exécution #'+r.run_id+' mise en file');await refresh();showPage('runs');await openRun(r.run_id)}catch(ex){toast(ex.message,false)}}
-async function openRun(id){const token=(state.runPollToken||0)+1;state.runPollToken=token;try{const r=await api('/runs/'+id+'?preview=true');if(token!==state.runPollToken)return;state.selectedRun=r;modal('Exécution #'+r.id+' — '+e(r.job_name),`<div class="tool-row">${labelStatus(r.status)}<span class="hint">Déclenché par ${e(r.requested_by)} · ${dt(r.queued_at)}</span></div>${r.error?`<div class="notice error">${e(r.error)}</div>`:''}${r.notification_status?`<div class="notice">Notification e-mail : ${e(r.notification_status==='sent'?'envoyée':r.notification_status==='failed'?'échec de l’envoi':r.notification_status==='skipped'?'non demandée pour ce statut':'désactivée')}${r.notification_error?' · '+e(r.notification_error):''}</div>`:''}<section id="runLiveConsole" ${["queued","running"].includes(r.status)?"":"hidden"}><div class="tool-row"><b id="runLiveHeading">Console Ansible en direct</b><label class="hint"><input type="checkbox" id="runLiveFollow" checked> Suivre la fin</label></div><pre id="runLiveOutput" class="run-live-output">En attente de la sortie Ansible…</pre><p class="hint">Actualisation automatique · aperçu des derniers 128 Kio · journal conservé en fin de tentative.</p></section><h3>Résultats par étape</h3>${r.steps.map(s=>`<div class="step-log"><div class="step-header">${labelStatus(s.status)}<b>${e(s.name)}</b><span class="muted">${e(s.type)} · essai ${s.attempt} · code ${s.exit_code??'—'}</span></div><div class="tool-row"><a class="btn tiny" href="/api/runs/${r.id}/steps/${s.id}/log?inline=true" target="_blank" rel="noopener noreferrer">Ouvrir le journal</a><a class="btn tiny" href="/api/runs/${r.id}/steps/${s.id}/log" download>↓ Télécharger le journal</a>${s.output_preview?'<span class="hint">Aperçu début/fin · '+Math.round(s.output_bytes/1024)+' Ko enregistrés. Télécharger pour voir tout le journal conservé.</span>':''}</div><pre>${e(s.output||'(aucune sortie)')}</pre></div>`).join('')||'<p class="muted">Exécution en attente. Réactualisez dans quelques secondes.</p>'}`,`<button class="btn" data-action="run-detail" data-id="${id}">↻ Actualiser</button><button class="btn primary" data-action="modal-close">Fermer</button>`,true);if(['queued','running'].includes(r.status))pollLiveRun(id,token)}catch(ex){toast(ex.message,false)}}
+// Treat all remote output as text. Only recognized ANSI SGR codes may create markup.
+function consoleLines(raw){
+ const lines=[[]];let fg='',bold=false,italic=false,underline=false;
+ const colors=['#343941','#f87171','#63ce91','#f4c95d','#76a9fa','#d5a5ff','#65d4de','#e4e6eb','#9ca3af','#ff9292','#88e5a7','#ffe08a','#a5c9ff','#ebc4ff','#9be9ef','#ffffff'];
+ const pattern=/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\|$)|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[^\n]?|\r\n|\n|\r/g;
+ const push=text=>{if(text)lines[lines.length-1].push({text,fg,bold,italic,underline});};
+ let last=0;
+ for(const m of raw.matchAll(pattern)){
+  push(raw.slice(last,m.index).replace(/[\x00-\x08\x0b-\x1f\x7f]/g,''));
+  const token=m[0];last=m.index+token.length;
+  if(token==='\n'||token==='\r\n'||token==='\r'){lines.push([]);continue;}
+  if(!/^\x1b\[[\d;]*m$/.test(token))continue;
+  const codes=token.slice(2,-1).split(';').map(Number);
+  for(let i=0;i<codes.length;i++){
+   const k=codes[i];
+   if(k===0){fg='';bold=false;italic=false;underline=false;}
+   else if(k===1)bold=true;else if(k===22)bold=false;
+   else if(k===3)italic=true;else if(k===23)italic=false;
+   else if(k===4)underline=true;else if(k===24)underline=false;
+   else if(k===39)fg='';
+   else if(k>=30&&k<=37)fg=colors[k-30];
+   else if(k>=90&&k<=97)fg=colors[k-90+8];
+   else if(k===38||k===48){const mode=codes[++i];if(mode===5)i++;else if(mode===2)i+=3;}
+  }
+ }
+ push(raw.slice(last).replace(/[\x00-\x08\x0b-\x1f\x7f]/g,''));
+ return lines;
+}
+function consoleMarkup(raw,query=''){
+ const lines=consoleLines(String(raw||'')),q=query.trim().toLowerCase();
+ let count=0;const out=[];
+ for(const parts of lines){
+  const plain=parts.map(p=>p.text).join('');
+  if(q&&!plain.toLowerCase().includes(q))continue;
+  count++;
+  out.push(parts.map(p=>{const css=(p.fg?'color:'+p.fg+';':'')+(p.bold?'font-weight:700;':'')+(p.italic?'font-style:italic;':'')+(p.underline?'text-decoration:underline;':'');return css?'<span style="'+css+'">'+e(p.text)+'</span>':e(p.text)}).join(''));
+ }
+ return {html:out.join('\n'),count,total:lines.length};
+}
+const consoleRaw=new WeakMap();
+function updateConsole(output,raw){
+ if(!output)return;
+ const previous=consoleRaw.get(output);
+ if(raw!==undefined)consoleRaw.set(output,raw);
+ const source=consoleRaw.get(output)??output.textContent;
+ const scope=output.closest('[data-console]'),query=scope?.querySelector('[data-console-search]')?.value||'';
+ const result=consoleMarkup(source,query);
+ output.innerHTML=result.html;
+ const count=scope?.querySelector('[data-console-count]');
+ if(count)count.textContent=query.trim()?result.count+' ligne(s) / '+result.total:result.total+' ligne(s)';
+}
+function consoleSearchBar(){
+ return '<div class="tool-row console-search"><input type="search" data-console-search placeholder="Rechercher un hôte, FAILED, fatal…"><span class="hint" data-console-count></span></div>';
+}
+async function loadFullConsole(button){
+ const scope=button.closest('[data-console]'),output=scope?.querySelector('[data-console-output]');
+ if(!output)return;
+ button.disabled=true;
+ try{
+  const response=await fetch(button.dataset.url,{credentials:'same-origin',cache:'no-store'});
+  if(!response.ok)throw Error('Journal indisponible (HTTP '+response.status+')');
+  const raw=await response.text();
+  if(!output.isConnected)return;
+  updateConsole(output,raw);button.textContent='Journal complet chargé';
+ }catch(ex){toast(ex.message,false);button.disabled=false;}
+}
+async function openRun(id){const token=(state.runPollToken||0)+1;state.runPollToken=token;try{const r=await api('/runs/'+id+'?preview=true');if(token!==state.runPollToken)return;state.selectedRun=r;modal('Exécution #'+r.id+' — '+e(r.job_name),`<div class="tool-row">${labelStatus(r.status)}<span class="hint">Déclenché par ${e(r.requested_by)} · ${dt(r.queued_at)}</span></div>${r.error?`<div class="notice error">${e(r.error)}</div>`:''}${r.notification_status?`<div class="notice">Notification e-mail : ${e(r.notification_status==='sent'?'envoyée':r.notification_status==='failed'?'échec de l’envoi':r.notification_status==='skipped'?'non demandée pour ce statut':'désactivée')}${r.notification_error?' · '+e(r.notification_error):''}</div>`:''}<section data-console id="runLiveConsole" ${["queued","running"].includes(r.status)?"":"hidden"}><div class="tool-row"><b id="runLiveHeading">Console Ansible en direct</b><label class="hint"><input type="checkbox" id="runLiveFollow" checked> Suivre la fin</label></div>${consoleSearchBar()}<pre data-console-output id="runLiveOutput" class="run-live-output">En attente de la sortie Ansible…</pre><p class="hint">Actualisation automatique · aperçu des derniers 128 Kio · journal conservé en fin de tentative.</p></section><h3>Résultats par étape</h3>${r.steps.map(s=>`<div class="step-log" data-console><div class="step-header">${labelStatus(s.status)}<b>${e(s.name)}</b><span class="muted">${e(s.type)} · essai ${s.attempt} · code ${s.exit_code??'—'}</span></div><div class="tool-row"><a class="btn tiny" href="/api/runs/${r.id}/steps/${s.id}/log?inline=true" target="_blank" rel="noopener noreferrer">Ouvrir le journal</a><a class="btn tiny" href="/api/runs/${r.id}/steps/${s.id}/log" download>↓ Télécharger le journal</a>${s.output_preview?'<span class="hint">Aperçu début/fin · '+Math.round(s.output_bytes/1024)+' Ko enregistrés. Télécharger pour voir tout le journal conservé.</span>':''}</div>${s.output_preview?`<button type="button" class="btn tiny" data-action="console-full" data-url="/api/runs/${r.id}/steps/${s.id}/log?inline=true">Charger le journal complet ici</button>`:''}${consoleSearchBar()}<pre data-console-output>${e(s.output||'(aucune sortie)')}</pre></div>`).join('')||'<p class="muted">Exécution en attente. Réactualisez dans quelques secondes.</p>'}`,`<button class="btn" data-action="run-detail" data-id="${id}">↻ Actualiser</button><button class="btn primary" data-action="modal-close">Fermer</button>`,true);$$('[data-console-output]',$('#modalRoot')).forEach(el=>updateConsole(el,el.textContent));if(['queued','running'].includes(r.status))pollLiveRun(id,token)}catch(ex){toast(ex.message,false)}}
 async function pollLiveRun(id,token){
  const active=()=>state.runPollToken===token&&$('#runLiveConsole');
  if(!active())return;
@@ -1669,10 +1744,10 @@ async function pollLiveRun(id,token){
   if(result.active){
    heading.textContent=result.active.name+' · tentative '+result.active.attempt+' · en direct';
    const text=result.active.output||'En attente de la sortie Ansible…';
-   if(output.textContent!==text){const scroll=output.scrollTop;output.textContent=text;output.scrollTop=follow.checked?output.scrollHeight:scroll;}
+   if(consoleRaw.get(output)!==text){const scroll=output.scrollTop;updateConsole(output,text);output.scrollTop=follow.checked?output.scrollHeight:scroll;}
   }else{
    heading.textContent='Exécution en cours';
-   output.textContent='En attente de la prochaine sortie Ansible…';
+   if(consoleRaw.get(output)!=='En attente de la prochaine sortie Ansible…')updateConsole(output,'En attente de la prochaine sortie Ansible…');
   }
  }catch(ex){if(active())$('#runLiveHeading').textContent='Console : '+ex.message;}
  if(active()&&state.user)setTimeout(()=>pollLiveRun(id,token),1000);
@@ -1681,6 +1756,7 @@ async function hydrateAdmins(){if(!roleAdmin())return;try{if(state.page==='users
 function bindLocal(){hydrateAdmins();if(state.page==='ldap')hydrateLDAP();if(state.page==='agents')scheduleAgentBatchPoll()}
 async function refresh(){await load();if(state.page==='runs'){if(document.activeElement?.name?.startsWith('run_'))return;await loadRunPage()}else render()}
 async function handleClick(ev){const b=ev.target.closest('[data-action], [data-page]');if(!b)return;const a=b.dataset.action||'page',id=Number(b.dataset.id);try{if(a==='overview-tab'){state.dashboardTab=b.dataset.value||'tasks';render();return}
+ if(a==='console-full'){await loadFullConsole(b);return}
  if(['matrix-format','matrix-emoji','matrix-template','matrix-links','matrix-variable'].includes(a)){matrixInsert(a,b.dataset.value);return}
  if(a==='matrix-preview'){await previewMatrix();return}
  if(a==='graph-zoom-in'){graphZoomTo((state.graphZoom||1)*1.25);return}
@@ -2110,6 +2186,7 @@ async function bootstrap(){document.addEventListener('submit',handleSubmit);
   graphZoomTo((state.graphZoom||1)*(ev.deltaY>0?0.9:1.1),ev.clientX,ev.clientY);
  },{passive:false});
 try{initTheme();decorateSidebar()}catch(ex){console.error('OrigamiTasks initialisation:',ex)}try{const r=await api('/me');state.user=r.user;$('#auth').hidden=true;$('#application').hidden=false;$('#adminNav').hidden=!roleAdmin();if(!roleAdmin())$$('.side-admin').forEach(x=>x.hidden=true);$('#userAvatar').textContent=initials();await load();await openStartupLocation()}catch{$('#auth').hidden=false;$('#application').hidden=true}window.addEventListener('hashchange',()=>{if(state.user&&parseDeepLink(window.location.hash))openStartupLocation().catch(ex=>toast(ex.message,false))});document.addEventListener('click',handleClick);document.addEventListener('input',ev=>{
+ if(ev.target.matches('[data-console-search]')){updateConsole(ev.target.closest('[data-console]')?.querySelector('[data-console-output]'));return;}
  if(ev.target.name==='cfg_message'){const preview=$('.modal .matrix-preview');if(preview){preview.hidden=true;preview.textContent='';}}
  if(ev.target.id==='credentialSearch'){state.credentialSearch=ev.target.value;filterCredentialRows()}
  if(ev.target.matches('#credentialTestForm [name="manual_host"]')){

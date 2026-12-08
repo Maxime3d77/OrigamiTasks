@@ -328,3 +328,9 @@
 
 .run-live-output{background:var(--field);border:1px solid var(--stroke);border-radius:8px;padding:12px;max-height:420px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font-family:monospace;font-size:12px}
 .workflow-edge:hover path{stroke-width:3}
+
+.matrix-variable-help summary{width:auto;height:auto;min-height:24px;padding:3px 8px;border-radius:8px;white-space:normal;cursor:pointer}
+.matrix-variable-panel{max-height:360px}
+.matrix-variable-row strong{font-size:13px;font-weight:650}.matrix-variable-row code{font-size:10px;color:var(--muted);overflow-wrap:anywhere}
+.matrix-variable-advanced{margin:8px 0}.matrix-variable-advanced summary{display:block;color:var(--text);border:0}.matrix-variable-advanced details{margin-left:8px}
+.console-search input{flex:1;min-width:120px;max-width:480px}.step-log pre[data-console-output],.run-live-output{background:#15171b;color:#e4e6eb;white-space:pre-wrap;overflow-wrap:anywhere;max-height:460px;overflow:auto}

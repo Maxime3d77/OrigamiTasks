@@ -170,7 +170,7 @@ def ansible_command(opts):
     if binary != 'ansible-playbook' and (
             not path_ok(binary, absolute=True) or binary.rsplit('/',1)[-1] != 'ansible-playbook'):
         raise IntegrationError('Exécutable Ansible : chemin absolu vers ansible-playbook attendu')
-    cmd=(['env','PYTHONUNBUFFERED=1'] if opts.get('_unbuffered') is True else [])+[binary,'-i',inventory,playbook]
+    cmd=(['env','PYTHONUNBUFFERED=1','ANSIBLE_FORCE_COLOR=1','ANSIBLE_NOCOLOR=0'] if opts.get('_unbuffered') is True else [])+[binary,'-i',inventory,playbook]
     if opts.get('limit'):
         limit=str(opts['limit']).strip()
         if not limit or len(limit)>150 or any(c in limit for c in '\r\n\x00') or limit.startswith('-'):

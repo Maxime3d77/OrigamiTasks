@@ -115,14 +115,15 @@ async function runScenario(response,hash=''){
   for(const key of ['workdir','ansible_binary','playbook','inventory','timeout','syntax_check','list_hosts','load_profile']){
     assert(fieldsLine.includes("['"+key+"'"),'Missing Ansible field '+key);
   }
-  const cfgStart=source.indexOf('function stepConfigFields(step)');
+  const cfgStart=source.indexOf('function ansibleMode(cfg)');
   const cfgEnd=source.indexOf('function branches(step)',cfgStart);
   const fields=vm.runInNewContext('({'+fieldsLine+'})');
-  const fieldCtx={FIELDS:fields,CONNECTION_STEP_TYPES:{ansible:{manual:['host','port'],vault:['ssh_server_id']}},stepConnectionMode:s=>s.config.connection_mode,connectionModeWidget:()=>'',field:(label,name,value)=>name+'='+value+';',e:String,sshTargetPicker:()=>'',credentialField:()=>''};
+  const fieldCtx={FIELDS:fields,CONNECTION_STEP_TYPES:{ansible:{manual:['host','port'],vault:['ssh_server_id']}},stepConnectionMode:s=>s.config.connection_mode,connectionModeWidget:()=>'',field:(label,name,value)=>name+'='+value+';',e:String,option:(items,selected)=>items.map(x=>x[0]+':'+(x[0]===selected)).join(','),sshTargetPicker:()=>'',credentialField:()=>''};
   vm.createContext(fieldCtx);vm.runInContext(source.slice(cfgStart,cfgEnd),fieldCtx);
   for(const mode of ['manual','vault']){
     const output=fieldCtx.stepConfigFields({type:'ansible',config:{connection_mode:mode}});
-    for(const key of ['workdir','ansible_binary','playbook','inventory','timeout','syntax_check','list_hosts','load_profile'])assert(output.includes('cfg_'+key+'='),mode+' missing '+key);
+    for(const key of ['workdir','ansible_binary','playbook','inventory','timeout','load_profile'])assert(output.includes('cfg_'+key+'='),mode+' missing '+key);
+    assert(output.includes('name="cfg_ansible_mode"'));assert(output.includes('syntax_check:'));
     assert(output.includes('cfg_timeout=60;'));
     if(mode==='manual')assert(output.includes('cfg_port=22;'));
   }
@@ -161,5 +162,17 @@ async function runScenario(response,hash=''){
   assert.equal(lanes.length,4);
   assert.equal(new Set(lanes).size,4);
   assert(graph.includes('Fin en échec'));
+
+  assert.equal(fieldCtx.ansibleMode({check:true,syntax_check:true}),'invalid');
+  assert.equal(fieldCtx.ansibleMode({check:true}),'check');
+  assert.equal(fieldCtx.ansibleMode({}),'execute');
+  const conStart=source.indexOf('function consoleLines(raw)');
+  const conEnd=source.indexOf('async function openRun(id)',conStart);
+  const conCtx={e:v=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')};
+  vm.createContext(conCtx);vm.runInContext(source.slice(conStart,conEnd),conCtx);
+  const colored=conCtx.consoleMarkup('\x1b[31mFAILED\x1b[0m <script>\n\x1b[32mok\x1b[0m','failed');
+  assert.equal(colored.count,1);assert.equal(colored.total,2);
+  assert(colored.html.includes('color:#f87171'));assert(colored.html.includes('&lt;script&gt;'));assert(!colored.html.includes('<script>'));
+  assert.equal(conCtx.consoleMarkup('\x1b]8;;https://example.org\x07text\x1b]8;;\x07').html,'text');
   console.log('login smoke: secure POST, no GET leakage, success and error paths OK');
 })().catch(ex=>{console.error(ex);process.exitCode=1});
