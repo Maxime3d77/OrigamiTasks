@@ -851,14 +851,41 @@ function openLayer(id,heading,body){
  $('#modalRoot').appendChild(host);
 }
 function closeLayer(id){document.getElementById(id)?.remove()}
+// Build the actual tree from full paths, independent of server ordering or display names.
+function folderTree(folders){
+ const nodes=new Map();
+ for(const folder of folders){
+  const parts=folder.path.split('/');
+  for(let i=1;i<=parts.length;i++){
+   const path=parts.slice(0,i).join('/');
+   if(!nodes.has(path))nodes.set(path,{path,name:parts[i-1],depth:i-1,children:[]});
+  }
+ }
+ const roots=[];
+ for(const node of nodes.values()){
+  const parent=node.path.includes('/')?node.path.slice(0,node.path.lastIndexOf('/')):'';
+  (parent?nodes.get(parent).children:roots).push(node);
+ }
+ const sort=items=>{items.sort((a,b)=>a.name.localeCompare(b.name,'fr',{sensitivity:'base'})||(a.path<b.path?-1:a.path>b.path?1:0));items.forEach(n=>sort(n.children));return items};
+ return sort(roots);
+}
+function folderChoices(folders){
+ const rows=[];
+ const walk=nodes=>nodes.forEach(n=>{rows.push([n.path,n.path.replaceAll('/',' / ')]);walk(n.children)});
+ walk(folderTree(folders));return rows;
+}
+function folderTreeMarkup(folders,chosen,action,showCounts=false){
+ const walk=(nodes,nested=false)=>'<ul class="folder-tree'+(nested?' folder-tree-children':'')+'">'+nodes.map(n=>{
+  const count=showCounts?state.jobs.filter(j=>j.folder===n.path||j.folder.startsWith(n.path+'/')).length:0;
+  return '<li class="folder-tree-item"><button type="button" class="folder-node '+(chosen===n.path?'active':'')+'" data-action="'+action+'" data-path="'+e(n.path)+'" title="'+e(n.path)+'" '+(chosen===n.path?'aria-current="true"':'')+'><span class="folder-icon" aria-hidden="true">▱</span><span class="folder-name">'+e(n.name)+'</span>'+(showCounts?'<small>'+count+'</small>':'')+'</button>'+(n.children.length?walk(n.children,true):'')+'</li>';
+ }).join('')+'</ul>';
+ return walk(folderTree(folders));
+}
 function folderPanel(){
  const total=state.jobs.length,chosen=state.folderFilter;
  return '<div class="folder-panel"><div class="folder-title"><b>Dossiers</b><button class="btn tiny" data-action="folder-manage" title="Créer, renommer ou supprimer un dossier">Gérer</button></div>'
   +'<button class="folder-node '+(!chosen?'active':'')+'" data-action="folder-filter" data-path="">Tous les dossiers <small>'+total+'</small></button>'
-  +state.folders.map(f=>{
-    const count=state.jobs.filter(j=>j.folder===f.path||j.folder.startsWith(f.path+'/')).length;
-    return '<button class="folder-node '+(chosen===f.path?'active':'')+'" style="padding-left:'+(12+f.depth*14)+'px" data-action="folder-filter" data-path="'+e(f.path)+'"><span class="folder-icon">▱</span>'+e(f.name)+'<small>'+count+'</small></button>';
-   }).join('')
+  +folderTreeMarkup(state.folders,chosen,'folder-filter',true)
   +'</div>';
 }
 function foldersBrowser(){
@@ -868,8 +895,8 @@ function foldersBrowser(){
 }
 function drawFolderBrowser(){
  const chosen=state.folderSelected;
- const parentOptions=[['','À la racine'],...state.folders.map(f=>[f.path,'　'.repeat(f.depth)+f.name])];
- const rows=state.folders.map(f=>'<button type="button" class="folder-node '+(chosen===f.path?'active':'')+'" data-action="folder-select" data-path="'+e(f.path)+'" style="padding-left:'+(12+f.depth*14)+'px"><span class="folder-icon">▱</span>'+e(f.name)+'</button>').join('');
+ const parentOptions=[['','À la racine'],...folderChoices(state.folders)];
+ const rows=folderTreeMarkup(state.folders,chosen,'folder-select');
  const current=state.folders.find(f=>f.path===chosen);
  const body='<div class="manager-grid"><div><p class="hint">Arborescence des dossiers</p><div class="folder-picker-list">'+rows+'</div></div><div>'
   +'<h3>Dossier sélectionné</h3><p class="hint">'+e(chosen)+'</p>'
@@ -883,7 +910,7 @@ function drawFolderBrowser(){
 async function reloadFolders(){state.folders=(await api('/folders')).items}
 
 function folderEditorField(value){
- const choices=[['','— Sélectionner un dossier —'],...state.folders.map(f=>[f.path,'　'.repeat(f.depth)+f.name])];
+ const choices=[['','— Sélectionner un dossier —'],...folderChoices(state.folders)];
  if(value&&!choices.some(x=>x[0]===value))choices.push([value,value]);
  return '<div class="field"><span>Dossier du workflow</span><div class="inline-picker"><select name="job_folder">'+option(choices,value)+'</select><button type="button" class="btn" data-action="folder-manage">Parcourir / gérer</button></div></div>';
 }
@@ -1475,7 +1502,7 @@ function stepConfigFields(step){
   if(schema.vault.includes(key))return mode==='vault';
   return true;
  }).map(([key,label,type])=>{
-  const value=step.config?.[key]??'';
+  const value=(key==='port'&&['ansible','ssh','sftp'].includes(step.type))?(step.config?.[key]||22):(key==='timeout'&&step.type==='ansible')?(step.config?.[key]||60):(step.config?.[key]??'');
   if(type==='matrix-console')return '<div class="field full"><span>'+e(label)+'</span><input name="cfg_console_url" value="'+e(value||(location.protocol==='https:'?location.origin:''))+'" placeholder="https://tasks.example.org"><p class="hint">URL de cette instance. Si vide, utilise l’URL configurée dans les paramètres de connexion des agents. Stockée uniquement dans le workflow.</p></div>';
   if(type==='matrix-format')return selectField(label,'cfg_'+key,[['plain','Texte simple'],['markdown','Texte enrichi (Markdown)']],value||'plain');
   if(type==='matrix-message')return matrixMessageField(value,step.config?.message_format);

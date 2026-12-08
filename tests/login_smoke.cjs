@@ -89,5 +89,38 @@ async function runScenario(response,hash=''){
   assert.equal(message.value,expected,'Adding links to the template must be idempotent');
   approve=false;message.value='custom message';composer.matrixInsert('matrix-template');
   assert.equal(message.value,'custom message');
+
+  // Folder hierarchy must be correct even if the API sends all roots first.
+  const treeStart=source.indexOf('function folderTree(folders)');
+  const treeEnd=source.indexOf('function folderPanel()',treeStart);
+  assert(treeStart>=0&&treeEnd>treeStart);
+  const treeCtx={state:{jobs:[{folder:'Operations/Certificates'}]},e:x=>String(x)};
+  vm.createContext(treeCtx);vm.runInContext(source.slice(treeStart,treeEnd),treeCtx);
+  const folders=['Operations','Test','Operations/Certificates','Operations/Certificates/Archive','Test/Certificates'].map(path=>({path}));
+  assert.deepEqual(JSON.parse(JSON.stringify(treeCtx.folderChoices(folders))),[
+    ['Operations','Operations'],['Operations/Certificates','Operations / Certificates'],
+    ['Operations/Certificates/Archive','Operations / Certificates / Archive'],
+    ['Test','Test'],['Test/Certificates','Test / Certificates']]);
+  const htmlTree=treeCtx.folderTreeMarkup(folders,'Operations/Certificates','folder-filter',true);
+  assert(htmlTree.indexOf('data-path="Operations/Certificates"')<htmlTree.indexOf('data-path="Test"'));
+  assert(htmlTree.includes('folder-tree-children'));
+  assert(htmlTree.includes('data-path="Operations/Certificates" title="Operations/Certificates" aria-current="true"'));
+  // Both connection modes must display all Ansible execution fields.
+  const fieldsLine=source.split('\n').find(line=>line.trimStart().startsWith('ansible:[['));
+  assert(fieldsLine);
+  for(const key of ['workdir','ansible_binary','playbook','inventory','timeout','syntax_check','list_hosts','load_profile']){
+    assert(fieldsLine.includes("['"+key+"'"),'Missing Ansible field '+key);
+  }
+  const cfgStart=source.indexOf('function stepConfigFields(step)');
+  const cfgEnd=source.indexOf('function branches(step)',cfgStart);
+  const fields=vm.runInNewContext('({'+fieldsLine+'})');
+  const fieldCtx={FIELDS:fields,CONNECTION_STEP_TYPES:{ansible:{manual:['host','port'],vault:['ssh_server_id']}},stepConnectionMode:s=>s.config.connection_mode,connectionModeWidget:()=>'',field:(label,name,value)=>name+'='+value+';',e:String,sshTargetPicker:()=>'',credentialField:()=>''};
+  vm.createContext(fieldCtx);vm.runInContext(source.slice(cfgStart,cfgEnd),fieldCtx);
+  for(const mode of ['manual','vault']){
+    const output=fieldCtx.stepConfigFields({type:'ansible',config:{connection_mode:mode}});
+    for(const key of ['workdir','ansible_binary','playbook','inventory','timeout','syntax_check','list_hosts','load_profile'])assert(output.includes('cfg_'+key+'='),mode+' missing '+key);
+    assert(output.includes('cfg_timeout=60;'));
+    if(mode==='manual')assert(output.includes('cfg_port=22;'));
+  }
   console.log('login smoke: secure POST, no GET leakage, success and error paths OK');
 })().catch(ex=>{console.error(ex);process.exitCode=1});

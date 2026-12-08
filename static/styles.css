@@ -306,3 +306,12 @@
 
 /* Matrix rich text composer uses the existing theme tokens. */
 .matrix-composer{min-width:0;gap:8px}.matrix-toolbar{display:flex;flex-wrap:wrap;gap:5px;align-items:center}.matrix-toolbar .btn{min-width:30px}.matrix-emojis .btn{font-size:15px;padding:3px 7px}.matrix-composer textarea{min-height:180px;line-height:1.55}.matrix-preview-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.matrix-preview{border:1px solid var(--stroke);border-radius:10px;padding:14px;background:var(--field);color:var(--text);overflow-wrap:anywhere;line-height:1.5}.matrix-preview p{margin:0 0 .75em}.matrix-preview p:last-child{margin-bottom:0}.matrix-preview pre{white-space:pre-wrap;overflow-wrap:anywhere}.matrix-preview code{background:var(--panel2);padding:2px 4px;border-radius:4px}.matrix-preview blockquote{margin:6px 0;padding-left:12px;border-left:3px solid var(--muted)}.matrix-preview-link{color:var(--yellow);text-decoration:underline}
+
+/* True nested folder tree: every child stays visually attached to its parent. */
+.folder-tree{list-style:none;padding:0;margin:0;min-width:0}
+.folder-tree-children{margin-left:19px;padding-left:9px;border-left:1px solid var(--stroke)}
+.folder-tree-item{position:relative;min-width:0}
+.folder-tree-children>.folder-tree-item:before{content:'';position:absolute;left:-9px;top:18px;width:9px;border-top:1px solid var(--stroke);pointer-events:none}
+.folder-tree .folder-node{padding:8px;min-width:0;gap:7px}
+.folder-tree .folder-name{min-width:0;overflow-wrap:anywhere;white-space:normal}
+.folder-tree .folder-node small{flex-shrink:0}

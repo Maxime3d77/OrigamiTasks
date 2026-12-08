@@ -679,7 +679,7 @@ def list_folders(request:Request):
             counts[job['folder']]=counts.get(job['folder'],0)+1
     return {'items':[{'path':p,'name':p.rsplit('/',1)[-1],
             'parent':p.rsplit('/',1)[0] if '/' in p else '',
-            'count':counts.get(p,0),'depth':p.count('/')} for p in sorted(paths,key=lambda x:(x.count('/'),x.casefold()))]}
+            'count':counts.get(p,0),'depth':p.count('/')} for p in sorted(paths,key=lambda x:tuple((part.casefold(),part) for part in x.split('/')))]}
 
 
 @app.post('/api/folders')
