@@ -136,8 +136,9 @@ def test_published_docs_and_interface_use_generic_server_examples():
     for path in [*sorted((root/"docs").rglob("*.md")),
                  root/"README.md",root/"static"/"app.js"]:
         content=path.read_text()
-        assert "vl-exploittools-01" not in content, path
-        assert "infra.aday.fr" not in content, path
+        # Public examples are required; private production domains are prohibited.
+        from tools.check_public_source_safety import unsafe_matches
+        assert not unsafe_matches(content), path
 
 
 

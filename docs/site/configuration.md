@@ -31,7 +31,7 @@ The `.env.example` file is the normative list of settings. Restart the container
 | `ALLOW_LOCAL_EXECUTION` | Execute shell/Pwsh inside control-plane container | `false` |
 | `ORIGAMI_EXECUTOR_WORKERS` | Concurrent workflow workers | Start with `2`; single API instance only |
 | `MAX_STEP_SECONDS` | Upper bound for one step | `1800` |
-| Matrix / Element | HTTPS homeserver trusted via administrator-managed **Vault** connection; no `.env` variable | e.g. `https://matrix.aday.fr` |
+| Matrix / Element | HTTPS homeserver trusted via administrator-managed **Vault** connection; no `.env` variable | e.g. `https://matrix.example.org` |
 | `PROXMOX_ALLOWED_HOSTS` | Legacy external allow-list for other connector paths | **Not required for Proxmox DC/token profiles stored in the web UI** |
 | `CONNECTION_TEST_ALLOWED_HOSTS` | Exact allow-listed HTTPS hosts for generic API credential GET diagnostics | Empty by default; set only trusted hosts |
 | `PROXMOX_CA_CERT` | Trusted PEM CA file inside container | Optional if system CA trusted |
@@ -99,7 +99,7 @@ An **SSH** vault entry is a **reusable identity**, not a host configuration: pro
 
 Open **Administration → SSH servers & groups** to:
 
-- Create a server **group** by entering FQDNs one per line, e.g. `au-app01.infra.example.org` or `sd-app01.infra.example.org:2222` for a non-standard SSH port.
+- Create a server **group** by entering FQDNs one per line, e.g. `app-node-a.example.org` or `app-node-b.example.org:2222` for a non-standard SSH port.
 - Register individual hosts with their FQDN, port and label; assign a host to **multiple groups**.
 - Search/filter the inventory by group and FQDN. Deleting a group **never deletes its servers**.
 - Open **Vault → SSH identity → Test**, choose a **specific inventoried host**, and verify credentials or the private key against that target. Optional SFTP and `whoami` checks are still available.

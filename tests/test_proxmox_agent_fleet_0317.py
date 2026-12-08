@@ -20,7 +20,7 @@ def login(client):
 def setup_dc(client,headers):
     result=client.post('/api/datacenters',headers=headers,json={
         'name':'SD-PROD-FLEET-0317','kind':'cluster',
-        'url':'https://sd-cardano.infra.aday.fr:8006',
+        'url':'https://node-a.example.org:8006',
         'token_username':'svc@pve!fleet','token_secret':'not-real-token-for-test-0317'
     })
     assert result.status_code==200,result.text
@@ -52,7 +52,7 @@ def cleanup(client,headers,dc_id,cred_id,group_id,agent_ids=()):
             con.execute('DELETE FROM proxmox_ssh_groups WHERE datacenter_id=?',(dc_id,))
             con.execute('DELETE FROM proxmox_ssh_nodes WHERE datacenter_id=?',(dc_id,))
             con.execute('DELETE FROM ssh_server_groups WHERE id=?',(group_id,))
-            for fqdn in ('sd-cardano.infra.aday.fr','sd-rubis.infra.aday.fr'):
+            for fqdn in ('node-a.example.org','node-b.example.org'):
                 con.execute('DELETE FROM ssh_servers WHERE fqdn=?',(fqdn,))
     rows=client.get('/api/datacenters').json()['items']
     dc=next(x for x in rows if x['id']==dc_id)
@@ -68,11 +68,11 @@ def test_cluster_group_preview_and_agent_batch_fail_closed(monkeypatch):
     monkeypatch.setattr(config,'AGENT_SERVER_URL','https://origami.example.org')
     monkeypatch.setattr(agent_deployments,'start',lambda:None)
     monkeypatch.setattr(proxmox_fleet,'_discover',
-                        lambda dc:['sd-cardano','sd-rubis'])
+                        lambda dc:['node-a','node-b'])
     deployed=[]
     def fake_deploy(body, *, cluster_authorized=False):
         assert cluster_authorized is True
-        assert body['host']=='sd-rubis.infra.aday.fr'
+        assert body['host']=='node-b.example.org'
         agent=agents.register(body['name'],'linux',body['group'])
         deployed.append(agent['id'])
         return {'id':agent['id'],'name':body['name']}
@@ -86,16 +86,16 @@ def test_cluster_group_preview_and_agent_batch_fail_closed(monkeypatch):
             preview=client.get('/api/datacenters/'+str(dc_id)+'/agent-nodes')
             assert preview.status_code==200,preview.text
             data=preview.json()
-            assert data['domain_suffix']=='infra.aday.fr'
+            assert data['domain_suffix']=='example.org'
             assert len(data['nodes'])==2
-            assert all(x['fqdn'].endswith('.infra.aday.fr') for x in data['nodes'])
+            assert all(x['fqdn'].endswith('.example.org') for x in data['nodes'])
             bad=client.post('/api/datacenters/'+str(dc_id)+'/ssh-group',headers=headers,
                             json={'nodes':['untrusted-pve-node'],
-                                  'domain_suffix':'infra.aday.fr'})
+                                  'domain_suffix':'example.org'})
             assert bad.status_code==422
             group=client.post('/api/datacenters/'+str(dc_id)+'/ssh-group',headers=headers,
-                              json={'nodes':['sd-cardano','sd-rubis'],
-                                    'domain_suffix':'infra.aday.fr'})
+                              json={'nodes':['node-a','node-b'],
+                                    'domain_suffix':'example.org'})
             assert group.status_code==200,group.text
             group_id=group.json()['group_id']
             assert group.json()['count']==2
@@ -113,8 +113,8 @@ def test_cluster_group_preview_and_agent_batch_fail_closed(monkeypatch):
                                json={'name':'Autre','servers':[]})
             assert refused.status_code==422
             ids={x['fqdn']:x['id'] for x in found['servers']}
-            c=ids['sd-cardano.infra.aday.fr']
-            d=ids['sd-rubis.infra.aday.fr']
+            c=ids['node-a.example.org']
+            d=ids['node-b.example.org']
             # A previously pinned key that changes must block installation.
             def changed_host_key(host,port):
                 raise host_keys.HostKeyError("Clé d'hôte SSH modifiée : connexion bloquée")
@@ -145,7 +145,7 @@ def test_cluster_group_preview_and_agent_batch_fail_closed(monkeypatch):
             assert queued.status_code==200,queued.text
             assert agent_deployments.process_one()
             assert len(deployed)==1
-            assert first_seen==[('sd-rubis.infra.aday.fr',22)]
+            assert first_seen==[('node-b.example.org',22)]
             with db.session() as con:
                 assert con.execute(
                     'SELECT status FROM agent_deploy_targets WHERE batch_id=?',
@@ -178,11 +178,11 @@ def test_invalid_cluster_mapping_does_not_authorize_legacy_host(monkeypatch):
 
 def test_cluster_node_fqdn_does_not_escape_approved_suffix():
     from app import proxmox_fleet
-    assert proxmox_fleet._node('sd-cardano','infra.aday.fr')=='sd-cardano.infra.aday.fr'
+    assert proxmox_fleet._node('node-a','example.org')=='node-a.example.org'
     with pytest.raises(proxmox_fleet.FleetError,match='hors du domaine'):
-        proxmox_fleet._node('evil.other.example.org','infra.aday.fr')
+        proxmox_fleet._node('evil.other.example.org','example.org')
     with pytest.raises(proxmox_fleet.FleetError):
-        proxmox_fleet._node('pve;reboot','infra.aday.fr')
+        proxmox_fleet._node('pve;reboot','example.org')
 
 
 def test_cluster_ui_buttons_from_site_and_cluster():

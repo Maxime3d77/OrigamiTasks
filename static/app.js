@@ -185,7 +185,7 @@ function sshTargetPicker(prefix,selected='',required=false){
  return '<div class="ssh-target-picker" data-ssh-picker="'+e(prefix)+'">'
   +'<div class="form-grid"><div class="field"><span>Filtrer par groupe</span><select data-ssh-filter-group>'
   +option([['','Tous les groupes'],...groups.map(g=>[g.id,g.name+' ('+g.server_count+')'])],'')+'</select></div>'
-  +'<div class="field"><span>Rechercher un FQDN</span><input data-ssh-filter-search placeholder="server.infra.example.org" autocomplete="off"></div></div>'
+  +'<div class="field"><span>Rechercher un FQDN</span><input data-ssh-filter-search placeholder="server.example.org" autocomplete="off"></div></div>'
   +'<div class="field"><span>Serveur cible'+(required?' *':'')+'</span><select name="'+e(prefix)+'" data-ssh-target-select '+(required?'required':'')+'>'
   +option(sshServerOptions(selected),selected)+'</select></div>'
   +'<p class="hint">'+count+' serveur(s) enregistré(s) · Gérer les FQDN dans <b>Administration → Serveurs & groupes SSH</b>.</p></div>';
@@ -231,7 +231,7 @@ function sshGroupForm(groupId=null){
   +field('Description','description',group?.description||'')+'</div>'
   +(group?.managed_proxmox
    ?'<div class="notice">Groupe géré par découverte Proxmox : nom et description modifiables. Les membres sont synchronisés depuis le cluster, sans être modifiés ici.</div>'
-   :'<div class="field"><span>Liste des FQDN (un par ligne)</span><textarea name="servers" rows="9" placeholder="serveur-a.example.org&#10;serveur-b.example.org&#10;server-custom.infra.example.org:2222">'+e(lines)+'</textarea>')
+   :'<div class="field"><span>Liste des FQDN (un par ligne)</span><textarea name="servers" rows="9" placeholder="serveur-a.example.org&#10;serveur-b.example.org&#10;server-custom.example.org:2222">'+e(lines)+'</textarea>')
   +(group?.managed_proxmox?'':'<small class="hint">Ajouter ou retirer des lignes modifie l’appartenance au groupe. Les serveurs retirés restent dans l’inventaire. Port 22 par défaut, préciser :2222 si nécessaire. Max. 250 serveurs.</small></div>')
   +'<div class="tool-row"><button class="btn primary" type="submit">'+(group?'Enregistrer le groupe':'Créer le groupe')+'</button>'
   +'<button class="btn" data-action="layer-close" data-layer="sshInventoryLayer" type="button">Annuler</button></div></form>';
@@ -242,7 +242,7 @@ function sshServerForm(serverId=null){
  const groups=state.sshInventory.groups||[];
  const boxes=groups.map(g=>'<label class="ssh-group-option"><input type="checkbox" name="group_id" value="'+g.id+'" '+(server?.group_ids.includes(g.id)?'checked':'')+'><span>'+e(g.name)+'</span></label>').join('');
  const body='<form id="sshServerForm" data-id="'+(server?.id||'')+'"><div class="form-grid">'
-  +'<div class="field"><span>FQDN *</span><input name="fqdn" value="'+e(server?.fqdn||'')+'" '+(server?'readonly':'required')+' placeholder="server01.infra.example.org"></div>'
+  +'<div class="field"><span>FQDN *</span><input name="fqdn" value="'+e(server?.fqdn||'')+'" '+(server?'readonly':'required')+' placeholder="server01.example.org"></div>'
   +'<div class="field"><span>Port SSH</span><input type="number" min="1" max="65535" name="port" value="'+(server?.port||22)+'" required></div></div>'
   +field('Libellé / environnement','label',server?.label||'')
   +'<div class="field"><span>Groupes du serveur</span><div class="ssh-group-checkboxes">'+(boxes||'<span class="hint">Aucun groupe créé</span>')+'</div></div>'
@@ -476,7 +476,7 @@ function agentBulkDeployForm(){
   +'<div class="field"><span>Choisir un groupe de serveurs</span><div class="inline-picker"><select name="inventory_group" id="agentBulkInventoryGroup">'
   +option([['','— Ajouter par FQDN —'],...groups.map(g=>[g.id,g.name+' ('+g.server_count+')'])],'')
   +'</select><button type="button" class="btn tiny" data-action="agent-bulk-add-group">Ajouter</button></div></div></div>'
-  +'<div class="field"><span>FQDN des cibles (un par ligne, port optionnel)</span><textarea name="targets" rows="10" placeholder="au-host01.infra.example.org&#10;sd-host02.infra.example.org&#10;au-host03.infra.example.org:2222" required></textarea>'
+  +'<div class="field"><span>FQDN des cibles (un par ligne, port optionnel)</span><textarea name="targets" rows="10" placeholder="host-a.example.org&#10;host-b.example.org&#10;host-c.example.org:2222" required></textarea>'
   +'<small class="hint">'+serverCount+' serveur(s) dans l’inventaire, 100 cibles maximum par lot. Le FQDN doit être explicitement autorisé dans AGENT_DEPLOY_ALLOWED_HOSTS. Les cibles Windows nécessitent SSH/SFTP actif.</small></div>'
   +'<label class="test-wizard-option"><input type="checkbox" name="approved" required><span><strong>Je confirme l’installation de l’agent sur chacun des serveurs indiqués.</strong><small>Service systemd non privilégié sur Linux ou tâche planifiée SYSTEM sur Windows. L’agent contacte OrigamiTasks par HTTPS.</small></span></label>'
   +'<div class="tool-row"><button class="btn primary" type="submit">Mettre les déploiements en file</button><button class="btn" type="button" data-action="modal-close">Annuler</button></div></form>';
@@ -670,7 +670,7 @@ function openDatacenterForm(id=null){
  const content='<form id="datacenterForm" data-id="'+(d?.id||'')+'"><div class="form-grid">'
    +field('Nom du serveur / cluster','dc_name',d?.name||'')
    +selectField('Type de cible','dc_kind',[['cluster','Cluster Proxmox VE'],['node','Serveur Proxmox autonome']],d?.kind||'cluster')
-   +field('URL HTTPS Proxmox (ex. https://pve.infra.example.org:8006)','dc_url',d?.url||'')
+   +field('URL HTTPS Proxmox (ex. https://pve.example.org:8006)','dc_url',d?.url||'')
    +selectField('Authentification','dc_auth_mode',[['new','Créer un nouveau token dans le coffre'],['existing','Choisir un token déjà enregistré']],existing?'existing':'new')
    +'</div><div class="form-grid" data-proxmox-auth="new">'
    +field('ID du token (user@pve!nom)','dc_token_username','','text')

@@ -3,7 +3,7 @@
 ## Matrix / Element
 
 1. Créer un bot Matrix dédié et le joindre à une room **non chiffrée**.
-2. Dans **Coffre-fort → Connexions → Nouvelle connexion → Matrix · Bot**, enregistrer le **homeserver HTTPS** (par exemple `https://matrix.aday.fr`) et le jeton du bot. Seul un administrateur peut gérer cette connexion.
+2. Dans **Coffre-fort → Connexions → Nouvelle connexion → Matrix · Bot**, enregistrer le **homeserver HTTPS** (par exemple `https://matrix.example.org`) et le jeton du bot. Seul un administrateur peut gérer cette connexion.
 3. Cliquer sur **Tester**, vérifier `whoami`, puis éventuellement l'appartenance à la room et l'envoi explicite d'un message.
 4. Ajouter un bloc `matrix` au workflow, choisir **cette connexion du coffre**, puis indiquer le `room_id` complet (`!room:server`) et le message. L'URL du serveur provient du coffre. **Aucune modification de `.env` n'est nécessaire.**
 

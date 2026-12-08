@@ -31,7 +31,7 @@ Le fichier `.env.example` constitue la liste de référence des paramètres. Red
 | `ALLOW_LOCAL_EXECUTION` | Shell/PowerShell dans le conteneur central | `false` |
 | `ORIGAMI_EXECUTOR_WORKERS` | Nombre d'exécutions concurrentes | `2` au départ, une seule instance API |
 | `MAX_STEP_SECONDS` | Limite d'une étape | `1800` |
-| Matrix / Element | Homeserver HTTPS autorisé par connexion administrateur depuis **Coffre-fort**, sans variable `.env` | ex. `https://matrix.aday.fr` |
+| Matrix / Element | Homeserver HTTPS autorisé par connexion administrateur depuis **Coffre-fort**, sans variable `.env` | ex. `https://matrix.example.org` |
 | `PROXMOX_ALLOWED_HOSTS` | Ancienne liste des hôtes (connecteurs génériques historiques) | **Inutile pour les DC/token Proxmox enregistrés dans l'interface** |
 | `CONNECTION_TEST_ALLOWED_HOSTS` | Hôtes HTTPS autorisés pour les tests de jetons API génériques | Vide par défaut ; ajouter seulement des hôtes approuvés |
 | `PROXMOX_CA_CERT` | CA PEM de confiance montée dans le conteneur | Si CA interne |
@@ -99,7 +99,7 @@ Les connexions **SSH** du coffre sont des **identités réutilisables**, sans se
 
 Le menu **Administration → Serveurs & groupes SSH** permet de :
 
-- Créer un **groupe de serveurs** et saisir une liste de FQDN, un par ligne (par exemple `au-app01.infra.example.org` ou `sd-app01.infra.example.org:2222` si le port SSH diffère de 22).
+- Créer un **groupe de serveurs** et saisir une liste de FQDN, un par ligne (par exemple `app-node-a.example.org` ou `app-node-b.example.org:2222` si le port SSH diffère de 22).
 - Enregistrer des serveurs individuels avec leur FQDN, port et libellé ; rattacher une machine à **plusieurs groupes**.
 - Filtrer et retrouver les serveurs par groupe ou recherche de FQDN. Supprimer un groupe **ne supprime pas** les serveurs associés.
 - Depuis **Coffre-fort → Identité SSH → Tester**, choisir **un serveur de l'inventaire**, puis tester le compte et la clé privée sur cet hôte précis. Les vérifications optionnelles SFTP et `whoami` restent disponibles.
