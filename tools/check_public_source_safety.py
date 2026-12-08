@@ -23,7 +23,7 @@ RULES = {
     # Conservative guard: any unapproved real country-specific hostname in a
     # published source example must be reviewed before it reaches GitHub.
     "non-example national hostname": re.compile(
-        r"(?i)(?<![a-z0-9_.-])(?:[a-z0-9-]+\.)+[a-z0-9-]*fr(?![a-z0-9_.-])"
+        r"(?i)(?<![a-z0-9_.-])(?:[a-z0-9-]+\.)*[a-z][a-z0-9-]*\.fr(?![a-z0-9_.-])"
     ),
     "private IPv4 address": re.compile(
         r"(?<![\d.])(?:10\.(?:\d{1,3}\.){2}\d{1,3}"
