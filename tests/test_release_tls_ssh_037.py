@@ -40,7 +40,7 @@ def test_unknown_host_fingerprint_reported_but_key_is_not_trusted():
     key=paramiko.RSAKey.generate(1024)
     policy=strict_host_key_policy()
     with pytest.raises(SSHUnknownHostKey) as error:
-        policy.missing_host_key(None,"serveur.fr",key)
+        policy.missing_host_key(None,"server.example.org",key)
     fp="SHA256:"+base64.b64encode(hashlib.sha256(key.asbytes()).digest()).decode().rstrip("=")
     assert fp in str(error.value)
     assert "Aucune clé n'a été acceptée automatiquement" in str(error.value)
@@ -58,7 +58,7 @@ def test_diagnostic_separately_identifies_unknown_host(monkeypatch):
         def close(self):pass
     monkeypatch.setattr(paramiko,"SSHClient",FakeSSH)
     with pytest.raises(connection_tests.ConnectionTestError,match="Clé d'hôte SSH inconnue") as error:
-        connection_tests.ssh({"host":"serveur.fr","username":"deploy","password":"test-password"})
+        connection_tests.ssh({"host":"server.example.org","username":"deploy","password":"test-password"})
     assert "SHA256:" in str(error.value)
 
 
@@ -136,8 +136,9 @@ def test_published_docs_and_interface_use_generic_server_examples():
     for path in [*sorted((root/"docs").rglob("*.md")),
                  root/"README.md",root/"static"/"app.js"]:
         content=path.read_text()
-        assert "vl-exploittools-01" not in content, path
-        assert "infra.aday.fr" not in content, path
+        # Public examples are required; private production domains are prohibited.
+        from tools.check_public_source_safety import unsafe_matches
+        assert not unsafe_matches(content), path
 
 
 

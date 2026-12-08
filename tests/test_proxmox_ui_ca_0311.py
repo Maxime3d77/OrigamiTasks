@@ -33,7 +33,7 @@ def auth(client):
 
 
 def test_web_manage_proxmox_without_env_or_docker_restart(monkeypatch):
-    monkeypatch.setattr(config,"PROXMOX_ALLOWED_HOSTS","some-other-dc.infra.example.org:8006")
+    monkeypatch.setattr(config,"PROXMOX_ALLOWED_HOSTS","some-other-dc.example.org:8006")
     monkeypatch.setattr(config,"PROXMOX_CA_CERT","")
     with TestClient(app) as client:
         headers=auth(client)
@@ -45,7 +45,7 @@ def test_web_manage_proxmox_without_env_or_docker_restart(monkeypatch):
         secret="token-secret-for-proxmox-ci"
         new=client.post("/api/datacenters",headers=headers,json={
             "name":"SD Test Cluster", "kind":"cluster",
-            "url":"https://pve-test.infra.example.org:8006",
+            "url":"https://pve-test.example.org:8006",
             "token_username":"automation@pve!origami","token_secret":secret,
             "ca_cert":caid})
         assert new.status_code==200,new.text
@@ -67,14 +67,14 @@ def test_web_manage_proxmox_without_env_or_docker_restart(monkeypatch):
             assert proxmox_cas.verify_value(values["ca_cert"])==str(proxmox_cas.filename(caid))
             edited=client.put("/api/datacenters/"+str(dcid),headers=headers,json={
                 "name":"SD Test Node", "kind":"node",
-                "url":"https://pve-test.infra.example.org:8006",
+                "url":"https://pve-test.example.org:8006",
                 "credential_id":dc["credential_id"],"ca_cert":caid})
             assert edited.status_code==200,edited.text
             dc=next(x for x in client.get("/api/datacenters").json()["items"] if x["id"]==dcid)
             assert dc["name"]=="SD Test Node" and dc["kind"]=="node"
             invalid=client.put("/api/datacenters/"+str(dcid),headers=headers,json={
                 "name":"Hijack", "kind":"node",
-                "url":"https://other-node.infra.example.org:8006",
+                "url":"https://other-node.example.org:8006",
                 "credential_id":dc["credential_id"],"ca_cert":caid})
             assert invalid.status_code==422
         finally:

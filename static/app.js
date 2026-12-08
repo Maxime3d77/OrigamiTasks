@@ -185,7 +185,7 @@ function sshTargetPicker(prefix,selected='',required=false){
  return '<div class="ssh-target-picker" data-ssh-picker="'+e(prefix)+'">'
   +'<div class="form-grid"><div class="field"><span>Filtrer par groupe</span><select data-ssh-filter-group>'
   +option([['','Tous les groupes'],...groups.map(g=>[g.id,g.name+' ('+g.server_count+')'])],'')+'</select></div>'
-  +'<div class="field"><span>Rechercher un FQDN</span><input data-ssh-filter-search placeholder="server.infra.example.org" autocomplete="off"></div></div>'
+  +'<div class="field"><span>Rechercher un FQDN</span><input data-ssh-filter-search placeholder="server.example.org" autocomplete="off"></div></div>'
   +'<div class="field"><span>Serveur cible'+(required?' *':'')+'</span><select name="'+e(prefix)+'" data-ssh-target-select '+(required?'required':'')+'>'
   +option(sshServerOptions(selected),selected)+'</select></div>'
   +'<p class="hint">'+count+' serveur(s) enregistré(s) · Gérer les FQDN dans <b>Administration → Serveurs & groupes SSH</b>.</p></div>';
@@ -231,7 +231,7 @@ function sshGroupForm(groupId=null){
   +field('Description','description',group?.description||'')+'</div>'
   +(group?.managed_proxmox
    ?'<div class="notice">Groupe géré par découverte Proxmox : nom et description modifiables. Les membres sont synchronisés depuis le cluster, sans être modifiés ici.</div>'
-   :'<div class="field"><span>Liste des FQDN (un par ligne)</span><textarea name="servers" rows="9" placeholder="serveur-a.example.org&#10;serveur-b.example.org&#10;server-custom.infra.example.org:2222">'+e(lines)+'</textarea>')
+   :'<div class="field"><span>Liste des FQDN (un par ligne)</span><textarea name="servers" rows="9" placeholder="serveur-a.example.org&#10;serveur-b.example.org&#10;server-custom.example.org:2222">'+e(lines)+'</textarea>')
   +(group?.managed_proxmox?'':'<small class="hint">Ajouter ou retirer des lignes modifie l’appartenance au groupe. Les serveurs retirés restent dans l’inventaire. Port 22 par défaut, préciser :2222 si nécessaire. Max. 250 serveurs.</small></div>')
   +'<div class="tool-row"><button class="btn primary" type="submit">'+(group?'Enregistrer le groupe':'Créer le groupe')+'</button>'
   +'<button class="btn" data-action="layer-close" data-layer="sshInventoryLayer" type="button">Annuler</button></div></form>';
@@ -242,7 +242,7 @@ function sshServerForm(serverId=null){
  const groups=state.sshInventory.groups||[];
  const boxes=groups.map(g=>'<label class="ssh-group-option"><input type="checkbox" name="group_id" value="'+g.id+'" '+(server?.group_ids.includes(g.id)?'checked':'')+'><span>'+e(g.name)+'</span></label>').join('');
  const body='<form id="sshServerForm" data-id="'+(server?.id||'')+'"><div class="form-grid">'
-  +'<div class="field"><span>FQDN *</span><input name="fqdn" value="'+e(server?.fqdn||'')+'" '+(server?'readonly':'required')+' placeholder="server01.infra.example.org"></div>'
+  +'<div class="field"><span>FQDN *</span><input name="fqdn" value="'+e(server?.fqdn||'')+'" '+(server?'readonly':'required')+' placeholder="server01.example.org"></div>'
   +'<div class="field"><span>Port SSH</span><input type="number" min="1" max="65535" name="port" value="'+(server?.port||22)+'" required></div></div>'
   +field('Libellé / environnement','label',server?.label||'')
   +'<div class="field"><span>Groupes du serveur</span><div class="ssh-group-checkboxes">'+(boxes||'<span class="hint">Aucun groupe créé</span>')+'</div></div>'
@@ -476,7 +476,7 @@ function agentBulkDeployForm(){
   +'<div class="field"><span>Choisir un groupe de serveurs</span><div class="inline-picker"><select name="inventory_group" id="agentBulkInventoryGroup">'
   +option([['','— Ajouter par FQDN —'],...groups.map(g=>[g.id,g.name+' ('+g.server_count+')'])],'')
   +'</select><button type="button" class="btn tiny" data-action="agent-bulk-add-group">Ajouter</button></div></div></div>'
-  +'<div class="field"><span>FQDN des cibles (un par ligne, port optionnel)</span><textarea name="targets" rows="10" placeholder="au-host01.infra.example.org&#10;sd-host02.infra.example.org&#10;au-host03.infra.example.org:2222" required></textarea>'
+  +'<div class="field"><span>FQDN des cibles (un par ligne, port optionnel)</span><textarea name="targets" rows="10" placeholder="host-a.example.org&#10;host-b.example.org&#10;host-c.example.org:2222" required></textarea>'
   +'<small class="hint">'+serverCount+' serveur(s) dans l’inventaire, 100 cibles maximum par lot. Le FQDN doit être explicitement autorisé dans AGENT_DEPLOY_ALLOWED_HOSTS. Les cibles Windows nécessitent SSH/SFTP actif.</small></div>'
   +'<label class="test-wizard-option"><input type="checkbox" name="approved" required><span><strong>Je confirme l’installation de l’agent sur chacun des serveurs indiqués.</strong><small>Service systemd non privilégié sur Linux ou tâche planifiée SYSTEM sur Windows. L’agent contacte OrigamiTasks par HTTPS.</small></span></label>'
   +'<div class="tool-row"><button class="btn primary" type="submit">Mettre les déploiements en file</button><button class="btn" type="button" data-action="modal-close">Annuler</button></div></form>';
@@ -670,7 +670,7 @@ function openDatacenterForm(id=null){
  const content='<form id="datacenterForm" data-id="'+(d?.id||'')+'"><div class="form-grid">'
    +field('Nom du serveur / cluster','dc_name',d?.name||'')
    +selectField('Type de cible','dc_kind',[['cluster','Cluster Proxmox VE'],['node','Serveur Proxmox autonome']],d?.kind||'cluster')
-   +field('URL HTTPS Proxmox (ex. https://pve.infra.example.org:8006)','dc_url',d?.url||'')
+   +field('URL HTTPS Proxmox (ex. https://pve.example.org:8006)','dc_url',d?.url||'')
    +selectField('Authentification','dc_auth_mode',[['new','Créer un nouveau token dans le coffre'],['existing','Choisir un token déjà enregistré']],existing?'existing':'new')
    +'</div><div class="form-grid" data-proxmox-auth="new">'
    +field('ID du token (user@pve!nom)','dc_token_username','','text')
@@ -768,7 +768,7 @@ function closeModal(){$('#modalRoot').innerHTML='';state.editor=null}
 async function webhookManager(id){const job=state.jobs.find(j=>j.id===id);try{const r=await api('/jobs/'+id+'/webhook');modal('Webhook · '+e(job?.name||id),`<p class="muted">Déclenchez ce workflow via un événement externe, avec un jeton secret distinct.</p><div class="field"><span>Endpoint (requête POST)</span><input readonly value="${e(location.origin+'/api/hooks/'+id)}"></div><p>${r.enabled?'<span class="status success">Webhook actif</span>':'<span class="status">Webhook désactivé</span>'}</p><div class="notice">Envoyez le jeton dans l’en-tête <span class="code-inline">X-Origami-Webhook-Token</span>. Un corps JSON optionnel fournit des variables accessibles comme <span class="code-inline">{{ var.ticket_id }}</span>. Le jeton n’est affiché qu’à la création/rotation.</div>`,`<button class="btn" data-action="modal-close">Fermer</button>${r.enabled?`<button class="btn danger" data-action="disable-webhook" data-id="${id}">Désactiver</button>`:''}<button class="btn primary" data-action="rotate-webhook" data-id="${id}">${r.enabled?'↻ Régénérer le jeton':'＋ Activer'}</button>`)}catch(ex){toast(ex.message,false)}}
 async function rotateWebhook(id){if(!confirm('Le jeton précédent cessera de fonctionner. Continuer ?'))return;try{const r=await api('/jobs/'+id+'/webhook','POST');modal('Jeton webhook — copier maintenant',`<div class="notice">Ce jeton ne sera <b>plus jamais affiché</b>. Enregistrez-le dans votre coffre-fort.</div><div class="field"><span>URL</span><input readonly value="${e(location.origin+r.path)}"></div><div class="field"><span>Jeton</span><textarea readonly>${e(r.token)}</textarea></div><div class="hint">Exemple : curl -X POST -H 'X-Origami-Webhook-Token: &lt;token&gt;' -H 'Content-Type: application/json' -d '{"ticket_id":"123"}' …</div>`,`<button class="btn primary" data-action="modal-close">J’ai sauvegardé le jeton</button>`)}catch(ex){toast(ex.message,false)}}
 async function disableWebhook(id){if(!confirm('Révoquer immédiatement ce webhook ?'))return;try{await api('/jobs/'+id+'/webhook','DELETE');toast('Webhook désactivé');closeModal()}catch(ex){toast(ex.message,false)}}
-function newCredential(){modal('Créer un identifiant sécurisé',`<form id="credentialForm"><div class="form-grid"><div class="field"><span>Nom interne</span><input name="name" required placeholder="SMTP • Production"></div><div class="field"><span>Type</span><select name="kind"><option value="ssh">SSH / SFTP</option><option value="smtp">SMTP</option><option value="ftp">FTP / FTPS</option><option value="api">API / Token</option><option value="generic">Générique</option></select></div><div class="field"><span>Utilisateur</span><input name="username" autocomplete="off"></div><div class="field"><span>Mot de passe</span><input name="password" type="password" autocomplete="new-password"></div><div class="field full"><span>Token d'API</span><input name="token" type="password" autocomplete="new-password"></div><div class="field full"><span>Clé privée SSH (facultative)</span><textarea name="private_key" rows="3" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea></div><div class="field full"><span>Passphrase clé SSH</span><input name="passphrase" type="password"></div></div><div class="notice">Les champs non vides sont chiffrés avec la clé locale. Ils ne seront plus affichables après sauvegarde.</div><button type="submit" class="btn primary wide" style="margin-top:15px">Chiffrer et enregistrer ↗</button></form>`)}
+function newCredential(){modal('Créer un identifiant sécurisé',`<form id="credentialForm"><div class="form-grid"><div class="field"><span>Nom interne</span><input name="name" required placeholder="SMTP • Production"></div><div class="field"><span>Type</span><select name="kind"><option value="ssh">SSH / SFTP</option><option value="smtp">SMTP</option><option value="ftp">FTP / FTPS</option><option value="api">API / Token</option><option value="generic">Générique</option></select></div><div class="field"><span>Utilisateur</span><input name="username" autocomplete="off"></div><div class="field"><span>Mot de passe</span><input name="password" type="password" autocomplete="new-password"></div><div class="field full"><span>Token d'API</span><input name="token" type="password" autocomplete="new-password"></div><div class="field full"><span>Clé privée SSH (facultative)</span><textarea name="private_key" rows="3" placeholder="Coller la clé privée SSH ici"></textarea></div><div class="field full"><span>Passphrase clé SSH</span><input name="passphrase" type="password"></div></div><div class="notice">Les champs non vides sont chiffrés avec la clé locale. Ils ne seront plus affichables après sauvegarde.</div><button type="submit" class="btn primary wide" style="margin-top:15px">Chiffrer et enregistrer ↗</button></form>`)}
 const kinds=['agent','directory','shell','powershell','ssh','ansible','matrix','proxmox','data','sftp','ftp','file','http','email','delay','set_variable'];
 const kindLabel={agent:'Agent Linux / Windows',directory:'LDAP / Active Directory',shell:'Shell Linux',powershell:'PowerShell local',ssh:'SSH / PowerShell distant',ansible:'Ansible Playbook',matrix:'Message Matrix',proxmox:'Proxmox VE',data:'JSON / CSV',sftp:'Transfert SFTP',ftp:'Transfert FTP/FTPS',file:'Fichiers / Dossiers',http:'Requête HTTP',email:'Envoyer un email',delay:'Pause / attente',set_variable:'Définir une variable'};
 const FIELDS={
@@ -948,9 +948,9 @@ const connectionSchemas={
   ['port','Port TCP','number','587'],
   ['tls_mode','Sécurité de transport','select','starttls',[['starttls','STARTTLS (port 587)'],['ssl','SSL/TLS direct (port 465)'],['none','Aucune (relais SMTP interne seulement)']]],
   ['auth','Le serveur requiert une authentification','checkbox',true],
-  ['username','Identifiant SMTP','text','utilisateur@exemple.fr'],
+  ['username','Identifiant SMTP','text','user@example.org'],
   ['password','Mot de passe SMTP','password',''],
-  ['from_address','Adresse expéditeur par défaut','email','noreply@exemple.fr']
+  ['from_address','Adresse expéditeur par défaut','email','noreply@example.org']
  ],
  ssh:[
   ['username','Login SSH (identité réutilisable)','text','deploy'],['password','Mot de passe SSH','password',''],
@@ -1085,7 +1085,7 @@ function credentialTestFields(entry){
   return '<p>Vérifier la connexion SMTP, TLS et l’authentification. Pour tester également la réception, envoyer un vrai message à une adresse choisie.</p>'
    +testOptionCheck('send_email','Envoyer un e-mail de test réel','Un message sera envoyé uniquement après avoir lancé le diagnostic.')
    +testAdvancedFields('send_email',
-     '<div class="form-grid">'+testOptionInput('recipient','Adresse e-mail destinataire','prenom@exemple.fr','','email')
+     '<div class="form-grid">'+testOptionInput('recipient','Adresse e-mail destinataire','user@example.org','','email')
      +testOptionInput('subject','Objet du message','','[OrigamiTasks] Test SMTP')+'</div>'
      +'<label class="field"><span>Corps du message (facultatif)</span><textarea name="message" rows="3" maxlength="1500" placeholder="Ceci est un test de réception du serveur SMTP."></textarea></label>'
      +'<div class="notice">Le serveur SMTP peut accepter le message sans qu’il soit encore arrivé dans la boîte. Vérifier la réception et les spams à l’aide de la référence renvoyée. Un seul destinataire par test, délai de 30 secondes entre deux envois.</div>'
@@ -1098,7 +1098,7 @@ function credentialTestFields(entry){
   return '<p>Cette identité SSH est réutilisable : choisis un serveur seulement pour ce diagnostic. Le FQDN saisi manuellement ne sera pas enregistré.</p>'
    +'<div class="field"><span>Mode de sélection de la cible SSH</span><select name="ssh_target_mode">'+option(modes,'manual')+'</select></div>'
    +'<div class="ssh-test-mode" data-ssh-test-mode="manual"><div class="form-grid">'
-   +testOptionInput('manual_host','FQDN du serveur à tester','serveur.fr')
+   +testOptionInput('manual_host','FQDN du serveur à tester','server.example.org')
    +'<div class="field"><span>Port SSH</span><input name="manual_port" type="number" min="1" max="65535" value="22"></div></div>'
    +'<p class="hint">Connexion ponctuelle : pas de création dans l’inventaire. La première clé publique du serveur est automatiquement mémorisée avec accept-new ; toute clé différente est refusée.</p></div>'
    +'<div class="ssh-test-mode" data-ssh-test-mode="inventory" hidden>'
@@ -1815,7 +1815,7 @@ async function handleSubmit(ev){
    if(state.folderFilter.startsWith(old))state.folderFilter=r.path+state.folderFilter.slice(old.length);
    await reloadFolders();drawFolderBrowser();toast('Dossier renommé')}catch(ex){toast(ex.message,false)}return
  }
- if(ev.target.id==='agentEnrollForm'){ev.preventDefault();const f=new FormData(ev.target);try{const r=await api('/agents/enrollments','POST',{name:f.get('name'),platform:f.get('platform'),group:f.get('group')});modal('Jeton agent #'+r.id,'<p class="notice">Copier maintenant : jeton unique expirant dans 15 minutes.</p><div class="field"><span>Identifiant</span><input readonly value="'+e(r.id)+'"></div><div class="field"><span>Jeton</span><textarea readonly>'+e(r.enrollment_token)+'</textarea></div><p class="hint">config.json : {"server":"https://origami.exemple.fr","agent_id":'+r.id+',"enrollment_token":"…"} (droits limités au service).</p>','<button class="btn primary" data-action="modal-close">Fermer</button>');await refresh()}catch(ex){toast(ex.message,false)}return}
+ if(ev.target.id==='agentEnrollForm'){ev.preventDefault();const f=new FormData(ev.target);try{const r=await api('/agents/enrollments','POST',{name:f.get('name'),platform:f.get('platform'),group:f.get('group')});modal('Jeton agent #'+r.id,'<p class="notice">Copier maintenant : jeton unique expirant dans 15 minutes.</p><div class="field"><span>Identifiant</span><input readonly value="'+e(r.id)+'"></div><div class="field"><span>Jeton</span><textarea readonly>'+e(r.enrollment_token)+'</textarea></div><p class="hint">config.json : {"server":"https://origami.example.org","agent_id":'+r.id+',"enrollment_token":"…"} (droits limités au service).</p>','<button class="btn primary" data-action="modal-close">Fermer</button>');await refresh()}catch(ex){toast(ex.message,false)}return}
 
  if(ev.target.id==='agentBulkDeployForm'){
   ev.preventDefault();const f=new FormData(ev.target);

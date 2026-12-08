@@ -16,7 +16,7 @@ class InventoryError(ValueError):
 def fqdn(value):
     value = str(value or "").strip().lower().rstrip(".")
     if len(value)>253 or len(value)<3 or "." not in value:
-        raise InventoryError("FQDN requis (exemple : pve01.infra.example.org)")
+        raise InventoryError("FQDN requis (exemple : pve01.example.org)")
     labels=value.split(".")
     if any(not 1<=len(label)<=63 or not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?",label)
            for label in labels):

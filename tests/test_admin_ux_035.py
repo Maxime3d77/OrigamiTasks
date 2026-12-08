@@ -22,7 +22,7 @@ def test_bulk_agent_deploy_queue_is_ssh_only_and_reports_each_server(monkeypatch
     monkeypatch.setattr(config,"ALLOW_AGENT_REMOTE_DEPLOY",True)
     monkeypatch.setattr(config,"AGENT_SERVER_URL","https://tasks.example.org")
     monkeypatch.setattr(config,"AGENT_DEPLOY_ALLOWED_HOSTS",
-                        "ci-bulk-a.infra.example.org,ci-bulk-b.infra.example.org")
+                        "ci-bulk-a.example.org,ci-bulk-b.example.org")
     calls=[]
     def fake_deploy(body):
         calls.append(dict(body))
@@ -43,8 +43,8 @@ def test_bulk_agent_deploy_queue_is_ssh_only_and_reports_each_server(monkeypatch
         assert ssh_cred.status_code==200,ssh_cred.text
         ssh=ssh_cred.json()["id"]
         path="/api/agents/deploy/batch"
-        targets=[{"host":"ci-bulk-a.infra.example.org"},
-                 {"host":"ci-bulk-b.infra.example.org:2222"}]
+        targets=[{"host":"ci-bulk-a.example.org"},
+                 {"host":"ci-bulk-b.example.org:2222"}]
         assert c.post(path,headers=h,json={"platform":"linux",
                         "credential_id":smtp,"targets":targets,"approved":True}).status_code==422
         assert c.post(path,json={"platform":"linux",
@@ -80,7 +80,7 @@ def test_bulk_agent_deploy_queue_is_ssh_only_and_reports_each_server(monkeypatch
 def test_bulk_agent_hosts_must_be_allowlisted_and_unique(monkeypatch):
     monkeypatch.setattr(config,"ALLOW_AGENT_REMOTE_DEPLOY",True)
     monkeypatch.setattr(config,"AGENT_SERVER_URL","https://tasks.example.org")
-    monkeypatch.setattr(config,"AGENT_DEPLOY_ALLOWED_HOSTS","ci-authorized.infra.example.org")
+    monkeypatch.setattr(config,"AGENT_DEPLOY_ALLOWED_HOSTS","ci-authorized.example.org")
     c,h=logged_admin()
     try:
         c_response=c.post("/api/credentials",headers=h,json={
@@ -90,9 +90,9 @@ def test_bulk_agent_hosts_must_be_allowlisted_and_unique(monkeypatch):
         cid=c_response.json()["id"]
         base={"platform":"linux","credential_id":cid,"approved":True}
         for targets in [
-            [{"host":"ci-not-allowlisted.infra.example.org"}],
-            [{"host":"ci-authorized.infra.example.org"},
-             {"host":"ci-authorized.infra.example.org"}],
+            [{"host":"ci-not-allowlisted.example.org"}],
+            [{"host":"ci-authorized.example.org"},
+             {"host":"ci-authorized.example.org"}],
             [{"host":"invalid host"}],
             [{}]
         ]:
