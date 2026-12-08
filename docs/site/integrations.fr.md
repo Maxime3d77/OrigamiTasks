@@ -3,9 +3,9 @@
 ## Matrix / Element
 
 1. Créer un bot Matrix dédié et le joindre à une room **non chiffrée**.
-2. Stocker son token d'accès dans le coffre sous la clé `token`.
-3. Configurer `MATRIX_ALLOWED_HOSTS=matrix.example.org` dans `.env`, puis redémarrer.
-4. Ajouter un bloc `matrix` avec `homeserver`, `room_id` complet (`!room:server`), `message`, `credential_id`.
+2. Dans **Coffre-fort → Connexions → Nouvelle connexion → Matrix · Bot**, enregistrer le **homeserver HTTPS** (par exemple `https://matrix.aday.fr`) et le jeton du bot. Seul un administrateur peut gérer cette connexion.
+3. Cliquer sur **Tester**, vérifier `whoami`, puis éventuellement l'appartenance à la room et l'envoi explicite d'un message.
+4. Ajouter un bloc `matrix` au workflow, choisir **cette connexion du coffre**, puis indiquer le `room_id` complet (`!room:server`) et le message. L'URL du serveur provient du coffre. **Aucune modification de `.env` n'est nécessaire.**
 
 L'envoi utilise `PUT /_matrix/client/v3/rooms/{room}/send/m.room.message/{txn}`, avec identifiant de transaction déterministe. **Pas encore de chiffrement E2EE, pièces jointes chiffrées ou approbation interactive.** Les permissions de la room doivent permettre au bot d'envoyer.
 
@@ -33,3 +33,5 @@ Les appels HTTP REST acceptent en-têtes, bearer token et corps. FTP est chiffr�
 ## Proxmox
 
 Voir [Proxmox et reprise d'activité](proxmox.md) pour la découverte, les autorisations et la réplication.
+
+La destination Matrix est autorisée **par connexion administrée** : le token ne sera jamais utilisé vers un homeserver différent, même si une tâche tente de surcharger son URL. Seules les origines HTTPS racine sont acceptées (sans chemin, paramètres ou identifiants dans l'URL). Les adresses locales/spéciales et les redirections sont refusées. Ports TLS autorisés : 443, 8443 et 8448.
