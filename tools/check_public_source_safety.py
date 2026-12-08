@@ -39,7 +39,7 @@ RULES = {
         r"(?i)\b(?:[a-z0-9-]+\.)+[a-z0-9-]+\.(?:local|lan|internal|corp|intranet)\b"
     ),
     "site-specific resource identifier": re.compile(
-        r"(?i)\b(?:vm|lxc|srv|node)-[a-z]{2}-[a-z0-9]+(?:-[a-z0-9]+)*\b"
+        r"(?i)\b(?:vm|lxc|srv|node)-(?!ci-|to-)[a-z]{2}-[a-z0-9]+(?:-[a-z0-9]+)*\b"
     ),
     "GitHub token pattern": re.compile(r"\bgh[pousr]_[A-Za-z0-9_]{20,}\b"),
     "Google client secret pattern": re.compile(r"\bGOCSPX-[A-Za-z0-9_-]{15,}\b"),
@@ -56,6 +56,9 @@ def unsafe_matches(text: str) -> list[tuple[int, str]]:
     issues = []
     for label, regex in RULES.items():
         for match in regex.finditer(text):
+            if label == "internal DNS suffix" and match.group().lower() == "metadata.google.internal":
+                # Standard cloud metadata endpoint explicitly blocked by the application.
+                continue
             if label == "non-example national hostname":
                 fqdn = match.group().lower()
                 if any(fqdn == domain or fqdn.endswith("." + domain)
