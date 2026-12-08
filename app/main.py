@@ -1013,7 +1013,7 @@ def list_runs(request:Request, page:int=1, page_size:int=200, status:str='', tri
 
 
 @app.get('/api/runs/{run_id}')
-def read_run(run_id:int,request:Request):
+def read_run(run_id:int,request:Request, preview:bool=False):
     user=security.require(request)
     with db.session() as con:
         run=con.execute('SELECT id,job_id,job_name,status,trigger,requested_by,queued_at,started_at,finished_at,error,notification_status,notification_error FROM runs WHERE id=?',(run_id,)).fetchone()
@@ -1022,7 +1022,33 @@ def read_run(run_id:int,request:Request):
         if user['role']!='admin' and (not job or not security.can_job(user,db.obj(job,'acl_json'),'view')):
             raise HTTPException(403,'Accès refusé')
         steps=con.execute('SELECT id,step_id,name,type,status,attempt,exit_code,output,started_at,finished_at FROM step_runs WHERE run_id=? ORDER BY id',(run_id,)).fetchall()
+    if preview:
+        from . import console_logs
+        items=[]
+        for row in steps:
+            item=dict(row)
+            item['output_bytes']=len(item['output'].encode('utf-8'))
+            item['output_preview']=item['output_bytes']>40000
+            if item['output_preview']:
+                item['output']=console_logs.limit_text(item['output'],40000)
+            items.append(item)
+        return dict(run,steps=items)
     return dict(run,steps=[dict(s) for s in steps])
+
+
+@app.get('/api/runs/{run_id}/steps/{step_run_id}/log')
+def download_step_log(run_id:int,step_run_id:int,request:Request):
+    user=security.require(request)
+    with db.session() as con:
+        run=con.execute('SELECT job_id FROM runs WHERE id=?',(run_id,)).fetchone()
+        if not run: raise HTTPException(404,'Exécution introuvable')
+        job=con.execute('SELECT id,acl_json FROM jobs WHERE id=?',(run['job_id'],)).fetchone()
+        if user['role']!='admin' and (not job or not security.can_job(user,db.obj(job,'acl_json'),'view')):
+            raise HTTPException(403,'Accès refusé')
+        step=con.execute('SELECT output FROM step_runs WHERE run_id=? AND id=?',(run_id,step_run_id)).fetchone()
+        if not step: raise HTTPException(404,'Journal introuvable')
+    return Response(content=step['output'],media_type='text/plain',
+                    headers={'Content-Disposition':f'attachment; filename="run-{run_id}-step-{step_run_id}.log.txt"'})
 
 
 @app.get('/api/summary')

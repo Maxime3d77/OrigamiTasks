@@ -13,7 +13,7 @@ import time
 from email.message import EmailMessage
 from pathlib import Path
 import httpx
-from . import db, config, security, integrations, agents, directory, connections, ldap_settings, ssh_inventory, data_tasks, deep_links
+from . import db, config, security, integrations, agents, directory, connections, ldap_settings, ssh_inventory, data_tasks, deep_links, console_logs
 
 
 class StepError(Exception):
@@ -33,12 +33,12 @@ def credential(id_):
     return security.decrypt(row['encrypted_payload'])
 
 
-def scrub(text, secrets):
+def scrub(text, secrets, budget=None):
     result = str(text)
     for v in secrets.values():
         if isinstance(v, str) and len(v) >= 4:
             result = result.replace(v, '[SECRET]')
-    return result[:config.MAX_LOG_BYTES]
+    return console_logs.limit_text(result, budget) if budget is not None else result[:config.MAX_LOG_BYTES]
 
 
 def resolve_local(path):
@@ -160,22 +160,33 @@ def _ssh(command, opts, cred, timeout):
         _, stdout, stderr = client.exec_command(command, timeout=timeout)
         # Paramiko ChannelFile.read may block when output is huge; use a polling loop.
         ch = stdout.channel
+        # Ansible can emit megabytes. Keep its tail and merge SSH streams in
+        # observed read order; ordinary SSH retains its legacy output semantics.
+        extended = opts.get('_ansible_console') is True
+        capture = console_logs.ConsoleCapture(config.MAX_ANSIBLE_LOG_BYTES)
         chunks, errors = [], []
         start = time.monotonic()
         budget = config.MAX_LOG_BYTES * 4
         while not ch.exit_status_ready() or ch.recv_ready() or ch.recv_stderr_ready():
             if time.monotonic() - start > timeout:
                 ch.close()
-                raise StepError(f'SSH : délai dépassé ({timeout}s)', code=124)
+                message=f'SSH : délai dépassé ({timeout}s)'
+                if extended:
+                    raise StepError(message, output=scrub(capture.text()+'\n'+message, cred, config.MAX_ANSIBLE_LOG_BYTES), code=124)
+                raise StepError(message, code=124)
             if ch.recv_ready():
                 part = ch.recv(65536)
-                if sum(map(len,chunks)) < budget: chunks.append(part)
+                if extended: capture.append(part)
+                elif sum(map(len,chunks)) < budget: chunks.append(part)
             if ch.recv_stderr_ready():
                 part = ch.recv_stderr(65536)
-                if sum(map(len,errors)) < budget: errors.append(part)
+                if extended: capture.append(part)
+                elif sum(map(len,errors)) < budget: errors.append(part)
             if not ch.recv_ready() and not ch.recv_stderr_ready():
                 time.sleep(0.05)
         code = ch.recv_exit_status()
+        if extended:
+            return code, capture.text()
         out = b''.join(chunks).decode(errors='replace')
         err = b''.join(errors).decode(errors='replace')
         return code, (out + ('\n[STDERR]\n' + err if err else '')).strip()
@@ -281,7 +292,7 @@ def execute(step, ctx):
             cmd = integrations.ansible_command(opts)
         except integrations.IntegrationError as exc:
             raise StepError('Ansible : '+str(exc))
-        code,output = _ssh(cmd,opts,cred,timeout)
+        code,output = _ssh(cmd,dict(opts,_ansible_console=True),cred,timeout)
     elif typ == 'proxmox':
         try:
             output=integrations.proxmox_task(opts,credential,timeout)
@@ -455,4 +466,4 @@ def execute(step, ctx):
         finally: client.close()
     else:
         raise StepError('Type de tâche inconnu : '+str(typ))
-    return {'exit_code': code, 'output': scrub(output, cred), 'status': 'success' if code == 0 else 'failed'}
+    return {'exit_code': code, 'output': scrub(output, cred, config.MAX_ANSIBLE_LOG_BYTES if typ=='ansible' else None), 'status': 'success' if code == 0 else 'failed'}

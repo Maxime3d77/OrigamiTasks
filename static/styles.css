@@ -315,3 +315,13 @@
 .folder-tree .folder-node{padding:8px;min-width:0;gap:7px}
 .folder-tree .folder-name{min-width:0;overflow-wrap:anywhere;white-space:normal}
 .folder-tree .folder-node small{flex-shrink:0}
+
+.matrix-message-heading{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.matrix-variable-help{max-width:100%;min-width:0}
+.matrix-variable-help[open]{width:100%}
+.matrix-variable-help summary{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border:1px solid var(--stroke);border-radius:50%;cursor:pointer;color:var(--yellow);font-weight:750;list-style:none}
+.matrix-variable-help summary::-webkit-details-marker{display:none}
+.matrix-variable-panel{margin-top:7px;max-height:300px;overflow:auto;background:var(--panel2);border:1px solid var(--stroke);border-radius:9px;padding:10px}
+.matrix-variable-row{display:flex;width:100%;text-align:left;gap:6px;flex-direction:column;border:0;border-bottom:1px solid var(--stroke);background:transparent;color:var(--text);padding:8px;overflow-wrap:anywhere;cursor:pointer}
+.matrix-variable-row:hover{background:var(--field)}
+.matrix-variable-row span{color:var(--muted);font-size:11px}

@@ -23,11 +23,13 @@ ALLOW_INSECURE_LDAP_TLS = os.getenv('ALLOW_INSECURE_LDAP_TLS', 'false').lower() 
 LDAP_GROUP_BASE_DN = os.getenv('LDAP_GROUP_BASE_DN', LDAP_BASE_DN)
 LDAP_NESTED_GROUPS = os.getenv('LDAP_NESTED_GROUPS', 'false').lower() == 'true'
 GIT_BRANCH = os.getenv('GIT_BRANCH', 'main')
-APP_VERSION = '0.3.55-rc1'
+APP_VERSION = '0.3.56-rc1'
 SESSION_HOURS = int(os.getenv('SESSION_HOURS', '12'))
 WORKERS = int(os.getenv('ORIGAMI_EXECUTOR_WORKERS', '2'))
 ALLOW_LOCAL_EXECUTION = os.getenv('ALLOW_LOCAL_EXECUTION', 'false').lower() == 'true'
 MAX_LOG_BYTES = int(os.getenv('MAX_LOG_BYTES', '40000'))
+# Bounded per-attempt Ansible console log; no per-install configuration required.
+MAX_ANSIBLE_LOG_BYTES = 8 * 1024 * 1024
 MAX_STEP_SECONDS = int(os.getenv('MAX_STEP_SECONDS', '1800'))
 TRANSFER_ROOT = DATA / 'transfers'
 KNOWN_HOSTS = Path(os.getenv('SSH_KNOWN_HOSTS', str(DATA / 'known_hosts')))

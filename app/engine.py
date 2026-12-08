@@ -3,7 +3,7 @@ import json
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from . import config, db, executor, notifications, dependencies
+from . import config, db, executor, notifications, dependencies, console_logs
 
 STOP = threading.Event()
 
@@ -77,6 +77,9 @@ def run_graph(steps, run_id, step_exec=executor.execute, variables=None, job_id=
             name = str(step.get('config',{}).get('name','')).strip()
             if name and len(name) <= 64:
                 ctx['variables'][name] = executor.expand(step.get('config',{}).get('value',''),ctx)
+        # Keep template substitutions small; full console output lives in step_runs.
+        if step.get('type')=='ansible':
+            result=dict(result,output=console_logs.limit_text(result.get('output',''),config.MAX_LOG_BYTES))
         ctx['steps'][current] = result
         ctx['last'] = result
         # A notification must not replace the status of the business operation.
@@ -90,7 +93,7 @@ def record_step(run_id, step, status, exit_code, output, attempt=1, started_at=N
     with db.session() as con:
         con.execute('INSERT INTO step_runs (run_id,step_id,name,type,status,exit_code,output,attempt,started_at,finished_at) '
                     'VALUES (?,?,?,?,?,?,?,?,?,?)',
-                    (run_id,step['id'],step['name'],step['type'],status,exit_code,str(output)[:config.MAX_LOG_BYTES],attempt,started_at or db.now(),db.now()))
+                    (run_id,step['id'],step['name'],step['type'],status,exit_code,(console_logs.limit_text(output,config.MAX_ANSIBLE_LOG_BYTES) if step['type']=='ansible' else str(output)[:config.MAX_LOG_BYTES]),attempt,started_at or db.now(),db.now()))
 
 
 def enqueue(job, trigger, actor, variables=None):
