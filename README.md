@@ -8,7 +8,6 @@
 
 > **Pre-production v0.3.23 staging.** Single-agent and bulk SSH updates are now available with per-host verification and preserved credentials/modules.  Production deployment requires integration/security review. SSH group rename, agent cleanup and the explicitly approved **source-side PBS backup test** are included. **No inter-cluster VM restoration, real-time delta streaming, host-level fencing or automatic failover is implemented.** See [PBS pilot (EN)](docs/site/pra-pbs-pilot.md) / [Pilote PBS (FR)](docs/site/pra-pbs-pilot.fr.md).
 
-![OrigamiTasks dark dashboard](docs/screenshots/dashboard-dark.png)
 
 ## Full documentation — English (default) / Français
 
