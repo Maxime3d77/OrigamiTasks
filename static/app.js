@@ -948,9 +948,9 @@ const connectionSchemas={
   ['port','Port TCP','number','587'],
   ['tls_mode','Sécurité de transport','select','starttls',[['starttls','STARTTLS (port 587)'],['ssl','SSL/TLS direct (port 465)'],['none','Aucune (relais SMTP interne seulement)']]],
   ['auth','Le serveur requiert une authentification','checkbox',true],
-  ['username','Identifiant SMTP','text','utilisateur@exemple.fr'],
+  ['username','Identifiant SMTP','text','user@example.org'],
   ['password','Mot de passe SMTP','password',''],
-  ['from_address','Adresse expéditeur par défaut','email','noreply@exemple.fr']
+  ['from_address','Adresse expéditeur par défaut','email','noreply@example.org']
  ],
  ssh:[
   ['username','Login SSH (identité réutilisable)','text','deploy'],['password','Mot de passe SSH','password',''],
@@ -1098,7 +1098,7 @@ function credentialTestFields(entry){
   return '<p>Cette identité SSH est réutilisable : choisis un serveur seulement pour ce diagnostic. Le FQDN saisi manuellement ne sera pas enregistré.</p>'
    +'<div class="field"><span>Mode de sélection de la cible SSH</span><select name="ssh_target_mode">'+option(modes,'manual')+'</select></div>'
    +'<div class="ssh-test-mode" data-ssh-test-mode="manual"><div class="form-grid">'
-   +testOptionInput('manual_host','FQDN du serveur à tester','serveur.fr')
+   +testOptionInput('manual_host','FQDN du serveur à tester','server.example.org')
    +'<div class="field"><span>Port SSH</span><input name="manual_port" type="number" min="1" max="65535" value="22"></div></div>'
    +'<p class="hint">Connexion ponctuelle : pas de création dans l’inventaire. La première clé publique du serveur est automatiquement mémorisée avec accept-new ; toute clé différente est refusée.</p></div>'
    +'<div class="ssh-test-mode" data-ssh-test-mode="inventory" hidden>'
