@@ -1013,6 +1013,7 @@ function credentialProfileFields(kind,credential){
   return '<label class="'+cls+'" '+(kind==='smtp'&&['username','password'].includes(key)?'data-smtp-auth-field':'')+'><span>'+e(label)+'</span>'+control+'</label>';
  }).join('')+'</div>'
  +(kind==='smtp'?'<div class="notice">Pour le SMTP, configure le serveur, le port, la sécurité et l’authentification. La tâche utilise automatiquement ces paramètres lorsque sa connexion est sélectionnée.</div>':'')
+ +(kind==='matrix'?'<div class="notice">Enregistrer une connexion Matrix autorise ce homeserver HTTPS pour les tests et les workflows utilisant son token. Aucune modification du .env nécessaire. L’URL du serveur doit être une origine HTTPS sans chemin.</div>':'')
  +(kind==='proxmox'?'<div class="field"><span>Importer une CA Proxmox publique</span><input type="file" name="proxmox_ca_file" accept=".crt,.cer,.pem,.der"></div><div class="notice">Le coffre conserve l’URL, le token chiffré et la CA TLS sélectionnée. Ajouter les DC directement dans le menu Proxmox : aucun réglage du .env.</div>':'')
  +(kind==='ssh'?'<div class="field full"><span>Importer le fichier de clé privée SSH du compte</span><input id="sshPrivateKeyFile" type="file" accept=".key,.pem,.openssh,.priv,.txt"><small class="hint">Le fichier reste dans le navigateur jusqu’à l’enregistrement du coffre. Formats OpenSSH ou PEM : BEGIN OPENSSH PRIVATE KEY, RSA PRIVATE KEY ou EC PRIVATE KEY. Pas la clé publique ssh-ed25519 ; jamais /etc/ssh/ssh_host_*_key.</small></div><div class="notice">Identité SSH indépendante des serveurs : indique le login et un mot de passe ou une clé privée utilisateur. La clé publique correspondante doit figurer dans authorized_keys sur le serveur cible. Ne jamais publier une clé privée. '+(profile.host?'Un ancien hôte reste enregistré pour compatibilité.':'')+'</div>':'');
 }
@@ -1123,6 +1124,7 @@ function credentialTestFields(entry){
  }
  if(kind==='matrix'){
   return '<p>Vérification du jeton Matrix avec whoami.</p>'
+   +'<div class="notice">Le homeserver HTTPS enregistré par un administrateur dans cette connexion du coffre est automatiquement autorisé pour les tests et les messages. Aucun paramètre .env à modifier. Le jeton ne peut pas être utilisé vers un autre serveur.</div>'
    +testOptionInput('room_id','Identifiant de room pour les tests facultatifs','!id:example.org')
    +testOptionCheck('check_room','Tester l’appartenance du bot à la room','Lecture de son état de membre.')
    +testOptionCheck('send_message','Envoyer un vrai message de test dans la room','Aucun message n’est envoyé sans choix explicite.')
