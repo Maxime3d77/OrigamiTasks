@@ -1,6 +1,5 @@
 """Short-lived, bounded, thread-safe console snapshots for the single API worker."""
 import threading
-from .console_logs import ConsoleCapture, limit_text
 
 LOCK = threading.Lock()
 ACTIVE = {}

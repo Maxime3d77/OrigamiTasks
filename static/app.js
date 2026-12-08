@@ -1646,7 +1646,7 @@ function renderGraph(steps,index){
   }else{
    const terminal=dest==='END'?'END':dest==='FAIL'?'FAIL':'?';
    const terminalColor=dest==='END'?'#51d5a5':'#f17883';
-   svg+='<path d="M'+start+' '+y+' H'+(start+82)+'" class="edge-'+kind+'" marker-end="url(#'+arrow+')"/><text x="'+(start+7)+'" y="'+(y-5)+'" font-size="10" fill="'+color+'">'+label+'</text><text x="'+(start+88)+'" y="'+(y+4)+'" font-size="11" font-weight="700" fill="'+terminalColor+'">'+terminal+'</text>';
+   svg+='<path d="M'+start+' '+y+' H'+(start+39)+'" class="edge-'+kind+'" marker-end="url(#'+arrow+')"/><text x="'+(start+7)+'" y="'+(y-5)+'" font-size="10" fill="'+color+'">'+label+'</text><text x="'+(start+45)+'" y="'+(y+4)+'" font-size="11" font-weight="700" fill="'+terminalColor+'">'+terminal+'</text>';
   }
   svg+='</g>';
  }

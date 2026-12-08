@@ -140,5 +140,26 @@ async function runScenario(response,hash=''){
   message.value='Status: ';message.selectionStart=8;message.selectionEnd=8;
   composer.matrixInsert('matrix-variable','run.status');
   assert.equal(message.value,'Status: {{ run.status }}');
+
+  // The graph uses the same implicit success routing as the engine.
+  const graphStart=source.indexOf('function graphEdges(steps)');
+  const graphEnd=source.indexOf('async function saveEditor()',graphStart);
+  const graphCtx={state:{graphZoom:1},kindLabel:{ssh:'SSH',ansible:'Ansible',matrix:'Matrix'},e:String};
+  vm.createContext(graphCtx);vm.runInContext(source.slice(graphStart,graphEnd),graphCtx);
+  const flow=[
+    {id:'git',name:'Git',type:'ssh',on_failure:'git_ko'},
+    {id:'deploy',name:'Deploy',type:'ansible',on_failure:'deploy_ko'},
+    {id:'git_ko',name:'Git error',type:'matrix',on_success:'FAIL',on_failure:'FAIL'},
+    {id:'deploy_ko',name:'Deploy error',type:'matrix',on_success:'FAIL',on_failure:'FAIL'},
+    {id:'ok',name:'Success',type:'matrix',on_success:'END',on_failure:'FAIL'}
+  ];
+  const edges=JSON.parse(JSON.stringify(graphCtx.graphEdges(flow)));
+  assert.deepEqual(edges.map(edge=>edge.dest),['deploy','git_ko','ok','deploy_ko','FAIL','FAIL','FAIL','FAIL','END','FAIL']);
+  const graph=graphCtx.renderGraph(flow,0);
+  assert(graph.includes('OK → #2')&&graph.includes('KO → #3')&&graph.includes('OK → #5')&&graph.includes('KO → #4'));
+  const lanes=Array.from(graph.matchAll(/H(\d+) V[\d.]+ H395/g),m=>m[1]);
+  assert.equal(lanes.length,4);
+  assert.equal(new Set(lanes).size,4);
+  assert(graph.includes('Fin en échec'));
   console.log('login smoke: secure POST, no GET leakage, success and error paths OK');
 })().catch(ex=>{console.error(ex);process.exitCode=1});
