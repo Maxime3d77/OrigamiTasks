@@ -128,7 +128,7 @@ def snapshot(form,job,payload):
 
 def owned(con,run_id,user):
     if not user.get('id'): return None
-    return con.execute('SELECT * FROM portal_requests WHERE run_id=? AND owner_id=?',(run_id,user['id'])).fetchone()
+    return con.execute('SELECT p.* FROM portal_requests p JOIN runs r ON r.id=p.run_id WHERE p.run_id=? AND p.owner_id=? AND r.requested_by=?',(run_id,user['id'],user['username'])).fetchone()
 
 
 def can_view_log(con,run_id,user):

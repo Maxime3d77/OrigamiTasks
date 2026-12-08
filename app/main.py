@@ -1016,7 +1016,7 @@ def launch_portal_form(form_id:int,payload:dict[str,Any],request:Request):
 def portal_requests(request:Request):
     user=security.require(request)
     with db.session() as con:
-        rows=con.execute('SELECT p.*,r.status,r.queued_at,r.started_at,r.finished_at FROM portal_requests p JOIN runs r ON r.id=p.run_id WHERE p.owner_id=? ORDER BY p.run_id DESC LIMIT 100',(user['id'],)).fetchall()
+        rows=con.execute('SELECT p.*,r.status,r.queued_at,r.started_at,r.finished_at FROM portal_requests p JOIN runs r ON r.id=p.run_id WHERE p.owner_id=? AND r.requested_by=? ORDER BY p.run_id DESC LIMIT 100',(user['id'],user['username'])).fetchall()
         return {'items':[dict(run_id=r['run_id'],name=r['form_name'],status=r['status'],queued_at=r['queued_at'],finished_at=r['finished_at'],inputs=json.loads(r['inputs_json']),reason=r['reason'],show_logs=selfservice.can_view_log(con,r['run_id'],user) or user['role']=='admin') for r in rows]}
 
 

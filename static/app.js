@@ -156,6 +156,7 @@ async function hydratePortal(page){
 const portalBindings=[['ansible_limit','Ansible : limite des hôtes'],['ansible_mode','Ansible : mode d’exécution'],['ssh_host','SSH : serveur (mode manuel)'],['ssh_service','SSH : redémarrage de service']];
 function portalEditor(id){
  const found=(state.portalForms||[]).find(f=>f.id===id);
+ if(id&&!found)return;
  state.portalDraft=found?JSON.parse(JSON.stringify(found)):{name:'',description:'',job_id:state.jobs[0]?.id||0,enabled:false,show_logs:false,require_reason:false,users:[],groups:[],fields:[]};
  drawPortalEditor();
 }
