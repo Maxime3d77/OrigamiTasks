@@ -44,7 +44,7 @@ def test_web_manage_proxmox_without_env_or_docker_restart(monkeypatch):
         assert any(x["id"]==caid for x in client.get("/api/proxmox/cas").json()["items"])
         secret="token-secret-for-proxmox-ci"
         new=client.post("/api/datacenters",headers=headers,json={
-            "name":"SD Test Cluster", "kind":"cluster",
+            "name":"SITE_A Test Cluster", "kind":"cluster",
             "url":"https://pve-test.example.org:8006",
             "token_username":"automation@pve!origami","token_secret":secret,
             "ca_cert":caid})
@@ -66,12 +66,12 @@ def test_web_manage_proxmox_without_env_or_docker_restart(monkeypatch):
             assert values["ca_cert"]==caid
             assert proxmox_cas.verify_value(values["ca_cert"])==str(proxmox_cas.filename(caid))
             edited=client.put("/api/datacenters/"+str(dcid),headers=headers,json={
-                "name":"SD Test Node", "kind":"node",
+                "name":"SITE_A Test Node", "kind":"node",
                 "url":"https://pve-test.example.org:8006",
                 "credential_id":dc["credential_id"],"ca_cert":caid})
             assert edited.status_code==200,edited.text
             dc=next(x for x in client.get("/api/datacenters").json()["items"] if x["id"]==dcid)
-            assert dc["name"]=="SD Test Node" and dc["kind"]=="node"
+            assert dc["name"]=="SITE_A Test Node" and dc["kind"]=="node"
             invalid=client.put("/api/datacenters/"+str(dcid),headers=headers,json={
                 "name":"Hijack", "kind":"node",
                 "url":"https://other-node.example.org:8006",

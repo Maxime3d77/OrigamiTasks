@@ -136,7 +136,7 @@ def test_poll_delivers_policy_and_records_ack_without_replaying_tasks():
                                'modules_status':{'pra':'ready'}})
         with pytest.raises(HTTPException,match='Statut'):
             agents.poll(agent,{'modules_applied_revision':2,
-                               'modules_status':{'pra':'ACTIVE_AU'}})
+                               'modules_status':{'pra':'ACTIVE_SITE_B'}})
     finally:
         cleanup(agent_id,refs)
 
@@ -151,8 +151,8 @@ def test_linux_module_policy_is_local_atomic_and_pra_worker_fail_closed(tmp_path
     response={
         'modules':{'standard':True,'proxmox':True,'pra':True},
         'modules_revision':2,
-        'site':{'id':1,'name':'SD','role':'primary','storage_profile':'iscsi_lvm',
-                'clusters':[{'id':7,'name':'SD-PROD','url':'https://pve.example.org:8006'}]},
+        'site':{'id':1,'name':'SITE_A','role':'primary','storage_profile':'iscsi_lvm',
+                'clusters':[{'id':7,'name':'SITE_A-PROD','url':'https://pve.example.org:8006'}]},
         'pra_policy':{
             'replication_enabled':False,'promotion_enabled':False,
             'fencing_ready':False,'witness_ready':False
@@ -160,7 +160,7 @@ def test_linux_module_policy_is_local_atomic_and_pra_worker_fail_closed(tmp_path
     }
     std.apply_modules(response,123)
     assert stat.S_IMODE(std.MODULES_FILE.stat().st_mode)==0o600
-    assert json.loads(std.MODULES_FILE.read_text())['site']['name']=='SD'
+    assert json.loads(std.MODULES_FILE.read_text())['site']['name']=='SITE_A'
     assert std.module_report(123)['modules_status']['pra']=='not_installed'
     status=pra.step()
     assert status['status']=='passive'

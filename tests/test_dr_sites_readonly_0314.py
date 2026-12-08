@@ -34,9 +34,9 @@ def test_dr_site_association_and_fail_closed_scenarios(monkeypatch):
     monkeypatch.setattr(integrations,'proxmox_request',forbidden)
     with TestClient(app) as client:
         headers=login(client)
-        first=create_dc(client,headers,'CI_SD_DR_0314')
-        second=create_dc(client,headers,'CI_AU_DR_0314')
-        third=create_dc(client,headers,'CI_SD_SECOND_0314')
+        first=create_dc(client,headers,'CI_SITE_A_DR_0314')
+        second=create_dc(client,headers,'CI_SITE_B_DR_0314')
+        third=create_dc(client,headers,'CI_SITE_A_SECOND_0314')
         agent=agents.register('dr-site-agent-ci-0314','linux','drci')['id']
         group=client.post('/api/dr/plans',headers=headers,json={
             'name':'CI group 0314','description':'Isolated DR simulation'
@@ -46,14 +46,14 @@ def test_dr_site_association_and_fail_closed_scenarios(monkeypatch):
         site_ids=[]
         try:
             source=client.post('/api/dr/sites',headers=headers,json={
-                'name':'SD CI 0314','plan_id':plan_id,
+                'name':'SITE_A CI 0314','plan_id':plan_id,
                 'role':'primary','storage_profile':'iscsi_lvm',
                 'datacenter_ids':[first,third],'agent_ids':[agent]
             })
             assert source.status_code==200,source.text
             sid=source.json()['id'];site_ids.append(sid)
             target=client.post('/api/dr/sites',headers=headers,json={
-                'name':'AU CI 0314','plan_id':plan_id,
+                'name':'SITE_B CI 0314','plan_id':plan_id,
                 'role':'standby','storage_profile':'iscsi_lvm',
                 'datacenter_ids':[second],'agent_ids':[]
             })

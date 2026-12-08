@@ -19,7 +19,7 @@ def login(client):
 
 def setup_dc(client,headers):
     result=client.post('/api/datacenters',headers=headers,json={
-        'name':'SD-PROD-FLEET-0317','kind':'cluster',
+        'name':'SITE_A-PROD-FLEET-0317','kind':'cluster',
         'url':'https://node-a.example.org:8006',
         'token_username':'svc@pve!fleet','token_secret':'not-real-token-for-test-0317'
     })
@@ -48,7 +48,7 @@ def cleanup(client,headers,dc_id,cred_id,group_id,agent_ids=()):
             con.execute('DELETE FROM dr_site_agents WHERE agent_id=?',(agent_id,))
             con.execute('DELETE FROM agent_tasks WHERE agent_id=?',(agent_id,))
             con.execute('DELETE FROM agents WHERE id=?',(agent_id,))
-        con.execute('DELETE FROM dr_sites WHERE name=?',('SD fleet ci 0317',))
+        con.execute('DELETE FROM dr_sites WHERE name=?',('SITE_A fleet ci 0317',))
         if group_id:
             con.execute('DELETE FROM ssh_server_group_members WHERE group_id=?',(group_id,))
             con.execute('DELETE FROM proxmox_ssh_groups WHERE datacenter_id=?',(dc_id,))
@@ -105,17 +105,17 @@ def test_cluster_group_preview_and_agent_batch_fail_closed(monkeypatch):
             ssh_group=next(x for x in found['groups'] if x['id']==group_id)
             assert ssh_group['server_count']==2
             renamed=client.put('/api/ssh/groups/'+str(group_id),headers=headers,
-                               json={'name':'SD production renommé','description':'Découverte automatique'})
+                               json={'name':'SITE_A production renommé','description':'Découverte automatique'})
             assert renamed.status_code==200,renamed.text
             current=client.get('/api/ssh/inventory').json()
             edited=next(x for x in current['groups'] if x['id']==group_id)
-            assert edited['name']=='SD production renommé'
+            assert edited['name']=='SITE_A production renommé'
             assert edited['server_count']==2 and edited['managed_proxmox'] is True
             refused=client.put('/api/ssh/groups/'+str(group_id),headers=headers,
                                json={'name':'Autre','servers':[]})
             assert refused.status_code==422
             source=client.post('/api/dr/sites',headers=headers,json={
-                'name':'SD fleet ci 0317','role':'primary',
+                'name':'SITE_A fleet ci 0317','role':'primary',
                 'storage_profile':'iscsi_lvm',
                 'datacenter_ids':[dc_id],'agent_ids':[]})
             assert source.status_code==200,source.text
