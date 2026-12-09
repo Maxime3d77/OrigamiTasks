@@ -85,6 +85,17 @@ CREATE TABLE IF NOT EXISTS agent_settings (
  id INTEGER PRIMARY KEY CHECK(id=1),
  controller_url TEXT NOT NULL, updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS sso_settings (
+ id INTEGER PRIMARY KEY CHECK(id=1), encrypted_config TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sso_pending (
+ state_hash TEXT PRIMARY KEY, browser_hash TEXT NOT NULL, encrypted_flow TEXT NOT NULL,
+ expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sso_identities (
+ issuer TEXT NOT NULL, subject TEXT NOT NULL, user_id INTEGER NOT NULL UNIQUE REFERENCES users(id),
+ PRIMARY KEY(issuer,subject)
+);
 CREATE TABLE IF NOT EXISTS ldap_settings (
  id INTEGER PRIMARY KEY CHECK(id=1), encrypted_config TEXT NOT NULL,
  updated_at TEXT NOT NULL
@@ -232,6 +243,7 @@ def initialize():
             ("runs", "archived_at", "TEXT"),
             ("users", "enabled", "INTEGER NOT NULL DEFAULT 1"),
             ("users", "last_login_at", "TEXT"),
+            ("sessions", "auth_method", "TEXT NOT NULL DEFAULT 'standard'"),
             ("datacenters", "kind", "TEXT NOT NULL DEFAULT 'cluster'"),
             ("datacenters", "ca_cert", "TEXT NOT NULL DEFAULT ''"),
             ("datacenters", "skip_tls_verification", "INTEGER NOT NULL DEFAULT 0"),

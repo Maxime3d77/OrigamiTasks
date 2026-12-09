@@ -9,10 +9,10 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, JSONResponse, HTMLResponse
+from fastapi.responses import FileResponse, JSONResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from . import selfservice, run_history, local_accounts
+from . import selfservice, run_history, local_accounts, sso
 from . import config, db, engine, scheduler, dependencies, security, integrations, agents, connections, ldap_settings, connection_tests, ssh_inventory, agent_deployments, host_keys, proxmox_cas, agent_uninstall, agent_modules, proxmox_fleet, agent_settings, agent_updates
 
 
@@ -57,7 +57,9 @@ def frontend():
     # Always serve the effective backend version in the UI and asset URLs.
     # Keep app version in config.APP_VERSION as the single source of truth.
     template=(STATIC / 'index.html').read_text(encoding='utf-8')
-    return HTMLResponse(template.replace('__APP_VERSION__', config.APP_VERSION))
+    try: enabled=sso.current()[0]['enabled']
+    except Exception: enabled=False  # standard access remains available
+    return HTMLResponse(template.replace('__APP_VERSION__', config.APP_VERSION).replace('__SSO_HIDDEN__','' if enabled else 'hidden').replace('__STANDARD_HIDDEN__','hidden' if enabled else ''))
 
 
 @app.get('/api/health')
@@ -94,6 +96,68 @@ def login(payload: Login, request: Request, response: Response):
                         secure=config.COOKIE_SECURE,samesite='strict',path='/')
     db.audit(user['username'],'auth.login','login')
     return {'user':security.present_user(user)}
+
+
+@app.get('/api/admin/sso')
+def get_sso(request:Request):
+    security.require(request,role='admin')
+    return sso.public()
+
+
+@app.put('/api/admin/sso')
+def put_sso(payload:dict[str,Any],request:Request):
+    actor=security.require(request,role='admin',mutate=True)
+    try: sso.save(payload,actor['username'])
+    except sso.SSOError as exc: raise HTTPException(422,str(exc)) from None
+    return sso.public()
+
+
+@app.post('/api/admin/sso/test')
+def test_sso(request:Request):
+    security.require(request,role='admin',mutate=True)
+    try:
+        cfg,_=sso.current()
+        if not cfg['issuer']: raise sso.SSOError('Issuer manquant')
+        with sso.http_client() as client: sso.discover(cfg,client)
+    except Exception: raise HTTPException(422,'Découverte OIDC impossible : vérifier issuer, HTTPS, certificat et endpoints RS256') from None
+    return {'ok':True}
+
+
+def sso_failure():
+    response=RedirectResponse('/?sso_error=1',status_code=303)
+    response.delete_cookie('origami_sso_flow',path='/api/auth/sso',secure=True,httponly=True,samesite='lax')
+    return response
+
+
+@app.get('/api/auth/sso/start')
+def sso_start(next:str=''):
+    try:
+        url,browser=sso.begin(next)
+        response=RedirectResponse(url,status_code=303)
+        response.set_cookie('origami_sso_flow',browser,max_age=300,secure=True,httponly=True,samesite='lax',path='/api/auth/sso')
+        return response
+    except Exception:
+        return sso_failure()
+
+
+@app.get('/api/auth/sso/callback')
+def sso_callback(request:Request,code:str='',state:str='',error:str=''):
+    try:
+        browser=request.cookies.get('origami_sso_flow','')
+        if error:
+            sso.consume(state,browser)
+            return sso_failure()
+        user,revision,next_route=sso.finish(code,state,browser)
+        sid,csrf=security.create_session(user,auth_method='sso',sso_revision=revision)
+        response=RedirectResponse('/'+next_route,status_code=303)
+        response.set_cookie('origami_session',sid,max_age=config.SESSION_HOURS*3600,httponly=True,secure=True,samesite='strict',path='/')
+        response.set_cookie('origami_csrf',csrf,max_age=config.SESSION_HOURS*3600,httponly=False,secure=True,samesite='strict',path='/')
+        response.delete_cookie('origami_sso_flow',path='/api/auth/sso',secure=True,httponly=True,samesite='lax')
+        db.audit(user['username'],'auth.login','login','SSO')
+        return response
+    except Exception:
+        db.audit('sso','auth.failed','login','Échec OIDC')
+        return sso_failure()
 
 
 @app.get('/api/me')

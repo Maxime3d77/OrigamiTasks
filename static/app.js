@@ -15,8 +15,8 @@ const roleAdmin=()=>state.user?.role==='admin';
 const title=(name,subtitle,action='')=>`<div class="page-heading"><div><div class="eyebrow">ORIGAMITASKS / AUTOMATION</div><h1>${name}</h1><p>${subtitle}</p></div>${action}</div>`;
 const initials=()=>state.user?.display_name?.split(' ').map(x=>x[0]).join('').slice(0,2).toUpperCase()||'OT';
 const badgeTags=tags=>tags.map(t=>`<span class="chip tag">#${e(t)}</span>`).join('');
-function showPage(page){state.page=page;if(page==='runs'){const n=Number(localStorage.getItem(runPreferencesKey()));if([15,50,100,200].includes(n))runFilters.page_size=n;loadRunPage();}state.selectedRun=null;$('#breadcrumb').textContent=({dashboard:"Vue d'ensemble",jobs:'Workflows',portal:'Portail d’exploitation','portal-admin':'Formulaires',runs:'Exécutions',vault:'Coffre-fort',users:'Utilisateurs & droits',ldap:'LDAP / Active Directory',updates:'Mises à jour',datacenters:'DC Proxmox',agents:'Agents Linux / Windows','ssh-inventory':'Serveurs & groupes SSH',catalog:'Catalogue des tâches',audit:"Journal d'audit"})[page]||page;$$('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.page===page));$('.sidebar').classList.remove('visible');render()}
-function render(){const pages={dashboard, jobs, portal:portalPage,'portal-admin':portalAdminPage, runs, vault,users,updates,audit,datacenters,agents:agentsPage,catalog,ldap:ldapPage,'ssh-inventory':sshInventoryPage};$('#content').innerHTML=(pages[state.page]||dashboard)();bindLocal()}
+function showPage(page){state.page=page;if(page==='runs'){const n=Number(localStorage.getItem(runPreferencesKey()));if([15,50,100,200].includes(n))runFilters.page_size=n;loadRunPage();}state.selectedRun=null;$('#breadcrumb').textContent=({dashboard:"Vue d'ensemble",jobs:'Workflows',portal:'Portail d’exploitation','portal-admin':'Formulaires',runs:'Exécutions',vault:'Coffre-fort',users:'Utilisateurs & droits',ldap:'LDAP / Active Directory',sso:'Authentification SSO',updates:'Mises à jour',datacenters:'DC Proxmox',agents:'Agents Linux / Windows','ssh-inventory':'Serveurs & groupes SSH',catalog:'Catalogue des tâches',audit:"Journal d'audit"})[page]||page;$$('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.page===page));$('.sidebar').classList.remove('visible');render()}
+function render(){const pages={dashboard, jobs, portal:portalPage,'portal-admin':portalAdminPage, runs, vault,users,updates,audit,datacenters,agents:agentsPage,catalog,ldap:ldapPage,sso:ssoPage,'ssh-inventory':sshInventoryPage};$('#content').innerHTML=(pages[state.page]||dashboard)();bindLocal()}
 function dashboard(){
  const tab=roleAdmin()?(state.dashboardTab||'tasks'):'tasks';
  const all=[['tasks','Tâches & exécutions'],['agents','Agents actifs'],['proxmox','DC Proxmox']];
@@ -318,6 +318,27 @@ async function portalAction(a,b,id){
 
 function vault(){if(!roleAdmin())return title('Coffre-fort','Réservé aux administrateurs.')+`<div class="notice">Le coffre de secrets est accessible aux seuls administrateurs.</div>`;return title('Coffre-fort','Credentials chiffrés au repos. Les valeurs ne sont jamais renvoyées par l’API.','<button class="btn primary" data-action="new-credential">＋ Nouveau secret</button>')+`<div class="panel"><div class="panel-title"><h2>Identités et connexions</h2><span class="hint">${state.credentials.length} identifiants</span></div><div class="table-wrap"><table><thead><tr><th>Nom</th><th>Type</th><th>Créé le</th><th></th></tr></thead><tbody>${state.credentials.map(c=>`<tr><td class="name-cell">◇ ${e(c.name)}</td><td>${e(c.kind)}</td><td class="muted">${dt(c.created_at)}</td><td><button class="btn tiny" data-action="credential-test" data-id="${c.id}" title="Tester cette connexion sans action métier">Tester</button> <button class="btn tiny" data-action="credential-edit" data-id="${c.id}">Modifier</button> <button class="btn tiny" data-action="credential-clone" data-id="${c.id}">Cloner</button> <button class="btn tiny danger" data-action="delete-credential" data-id="${c.id}">Supprimer</button></td></tr>`).join('')}</tbody></table></div>${!state.credentials.length?empty('Coffre vide','Ajoutez un identifiant SSH, SFTP, SMTP ou API.'):''}</div><div class="notice">Les secrets sont chiffrés avec Fernet et la clé VAULT_KEY externe au dépôt. Pour les scripts, les valeurs de l'identifiant sélectionné sont fournies via ORIGAMI_USERNAME / ORIGAMI_PASSWORD / ORIGAMI_TOKEN. Un administrateur qui peut créer des scripts doit être considéré comme privilégié.</div>`}
 
+function ssoPage(){
+ return title('Authentification SSO','Connexion OpenID Connect (Keycloak) et accès standard de secours.')+'<div class="panel" id="ssoAdminPanel"><p class="hint">Chargement…</p></div>';
+}
+async function hydrateSSO(){
+ const host=$('#ssoAdminPanel');if(!roleAdmin()||!host)return;
+ try{
+  const c=await api('/admin/sso');if(!host.isConnected)return;
+  host.innerHTML='<div class="panel-title"><h2>Fournisseur OpenID Connect</h2></div><div id="ssoSettings" class="form-grid">'
+   +ldapCheck('Activer la connexion SSO','enabled',c.enabled)
+   +ldapInput('Issuer (URL du realm)','issuer',c.issuer,'text','https://identity.example.org/realms/example')
+   +ldapInput('URL HTTPS publique OrigamiTasks','base_url',c.base_url,'text','https://tasks.example.org')
+   +ldapInput('Client ID','client_id',c.client_id)
+   +ldapInput('Client secret','client_secret','','password',c.has_client_secret?'Secret enregistré — laisser vide pour conserver':'Secret du client confidentiel')
+   +ldapInput('Claim des groupes','groups_claim',c.groups_claim)
+   +ldapInput('Groupe administrateurs','admin_group',c.admin_group)
+   +ldapInput('Groupe opérateurs','operator_group',c.operator_group)
+   +ldapInput('Groupe lecteurs','viewer_group',c.viewer_group)
+   +ldapCheck('Autoriser l’association aux comptes LDAP existants (même login)','link_ldap',c.link_ldap)
+   +'<div class="field full"><span>URI de redirection à déclarer dans Keycloak</span><code>'+e(c.redirect_uri||'Enregistrer d’abord l’URL publique')+'</code></div></div><p class="hint">Un groupe SSO autorisé est obligatoire. L’association LDAP suppose un annuaire fédéré de confiance et des identifiants immuables. Les comptes locaux ne sont jamais associés. L’enregistrement révoque les sessions SSO existantes, pas les sessions standard.</p><div class="tool-row"><button class="btn primary" data-action="sso-save">Enregistrer</button><button class="btn" data-action="sso-test">Tester la découverte OIDC</button></div><p class="hint">Le test vérifie les métadonnées et les endpoints, pas les identifiants ni la connexion utilisateur. Déconnexion locale uniquement.</p>';
+ }catch(ex){if(host.isConnected)host.textContent=ex.message;}
+}
 function ldapPage(){
  if(!roleAdmin())return title('Configuration LDAP','Réservée aux administrateurs');
  return title('LDAP / Active Directory','Configurer l’annuaire utilisé pour la connexion et rechercher les groupes.')
@@ -1995,7 +2016,7 @@ async function pollLiveRun(id,token){
  if(active()&&state.user)setTimeout(()=>pollLiveRun(id,token),1000);
 }
 async function hydrateAdmins(){if(!roleAdmin())return;try{if(state.page==='users')await hydrateIdentities();if(state.page==='audit'){const rows=(await api('/audit?category='+encodeURIComponent(state.auditCategory||'all')+'&search='+encodeURIComponent(state.auditSearch||''))).items;$('#auditTable').innerHTML=`<div class="table-wrap"><table><thead><tr><th>Heure</th><th>Auteur</th><th>Action</th><th>Objet</th><th>Détails</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${dt(r.created_at)}</td><td>${e(r.actor)}</td><td>${e(r.action)}</td><td>${e(r.target)}</td><td>${e(r.detail)}</td></tr>`).join('')}</tbody></table></div>`}if(state.page==='updates'){const u=await api('/updates');$('#updateVersionSummary').innerHTML=renderUpdateVersion(u);$('#updateStatus').innerHTML=`<div class="hint" style="margin-bottom:14px">${u.worker?.message?e(u.worker.message):'Aucune information du service hôte. Lancez ops/update-worker.py.'}</div><div class="table-wrap"><table><thead><tr><th>Action</th><th>Statut</th><th>Auteur</th><th>Date</th><th>Message</th></tr></thead><tbody>${u.requests.map(r=>`<tr><td>${e(r.action)}</td><td>${labelStatus(r.status)}</td><td>${e(r.actor)}</td><td>${dt(r.created_at)}</td><td>${e(r.message)}</td></tr>`).join('')}</tbody></table></div>`}}catch(ex){toast(ex.message,false)}}
-function bindLocal(){if(state.page==='portal'||state.page==='portal-admin')hydratePortal(state.page);hydrateAdmins();if(state.page==='ldap')hydrateLDAP();if(state.page==='agents')scheduleAgentBatchPoll()}
+function bindLocal(){if(state.page==='portal'||state.page==='portal-admin')hydratePortal(state.page);hydrateAdmins();if(state.page==='ldap')hydrateLDAP();if(state.page==='sso')hydrateSSO();if(state.page==='agents')scheduleAgentBatchPoll()}
 async function refresh(){await load();if(state.page==='runs'){if(document.activeElement?.name?.startsWith('run_'))return;await loadRunPage()}else render()}
 async function handleClick(ev){const b=ev.target.closest('[data-action], [data-page]');if(!b)return;const a=b.dataset.action||'page',id=Number(b.dataset.id);try{if(a==='overview-tab'){state.dashboardTab=b.dataset.value||'tasks';render();return}
  if(a==='run-cancel'){if(!confirm('Arrêter cette exécution ? Les modifications déjà effectuées ne seront pas annulées. Les opérations distantes peuvent continuer.'))return;b.disabled=true;try{const result=await api('/runs/'+id+'/cancel','POST');toast(result.status==='cancelled'?'Exécution annulée':'Arrêt demandé');await refresh();await openRun(id);}catch(ex){b.disabled=false;throw ex;}return}
@@ -2049,6 +2070,21 @@ async function handleClick(ev){const b=ev.target.closest('[data-action], [data-p
  if(a==='group-browser'){await openGroupBrowser(b.dataset.role);return}
  if(a==='group-toggle'){const arr=state.editor.acl_json[state.groupRole]||[],group=b.dataset.name.toLowerCase();state.editor.acl_json[state.groupRole]=arr.includes(group)?arr.filter(x=>x!==group):[...arr,group];drawGroupBrowser();return}
  if(a==='group-done'){closeLayer('groupLayer');renderEditor();return}
+ if(a==='sso-save'||a==='sso-test'){
+  if(!roleAdmin())return;
+  b.disabled=true;
+  try{
+   if(a==='sso-test'){await api('/admin/sso/test','POST');toast('Découverte OIDC réussie');}
+   else{
+    const root=$('#ssoSettings'),data={};
+    for(const k of ['issuer','base_url','client_id','client_secret','groups_claim','admin_group','operator_group','viewer_group'])data[k]=root.querySelector('[name="'+k+'"]').value.trim();
+    for(const k of ['enabled','link_ldap'])data[k]=root.querySelector('[name="'+k+'"]').checked;
+    if(!confirm('Enregistrer la configuration SSO et révoquer les sessions SSO existantes ?'))return;
+    await api('/admin/sso','PUT',data);toast('Configuration SSO enregistrée');await hydrateSSO();
+   }
+  }finally{b.disabled=false;}
+  return;
+ }
  if(a==='ldap-ca-import'){
   const file=document.getElementById('ldapCAImportFile')?.files?.[0];
   if(!file)return toast('Sélectionner un certificat CA (.crt, .cer, .der ou .pem)',false);
@@ -2530,5 +2566,5 @@ try{initTheme();decorateSidebar()}catch(ex){console.error('OrigamiTasks initiali
   d.descending=document.getElementById('proxmoxResourceDirection').value==='desc';
   d.page=0;renderProxmoxDiscoveryResults();
  }
- if(ev.target.name==='dc_auth_mode'&&ev.target.closest('#datacenterForm'))updateProxmoxAuthFields();if(ev.target.name==='job_schedule_mode')showScheduleMode();if(ev.target.name==='step_type'&&state.editor){const s=state.editor.steps_json[state.selectedStep];const newType=ev.target.value;if(s.type!==newType){captureEditor();s.config=CONNECTION_STEP_TYPES[newType]?{connection_mode:'vault'}:{};s.type=newType;renderEditor()}}});$('#themeToggle').addEventListener('click',()=>{const themes=['dark','light','cyber'],current=document.body.className.replace('theme-',''),next=themes[(themes.indexOf(current)+1)%themes.length];localStorage.setItem('origami-theme',next);initTheme()});$('#logoutBtn').addEventListener('click',async()=>{try{await api('/logout','POST')}catch{}state.user=null;$('#application').hidden=true;$('#auth').hidden=false;$('#loginForm').reset();clearDeepLink();showPage('dashboard')});$('#globalSearch').addEventListener('input',ev=>{state.query=ev.target.value;if(state.page!=='jobs'&&state.query)showPage('jobs');else if(state.page==='jobs')render()});$('#menuToggle').addEventListener('click',()=>$('.sidebar').classList.toggle('visible'));document.addEventListener('keydown',ev=>{if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='k'){ev.preventDefault();$('#globalSearch').focus()}if(ev.key==='Escape'&&document.getElementById('groupLayer')){closeLayer('groupLayer');renderEditor()}else if(ev.key==='Escape'&&document.getElementById('credentialLayer'))closeLayer('credentialLayer');else if(ev.key==='Escape'&&document.getElementById('folderLayer'))closeLayer('folderLayer');else if(ev.key==='Escape'&&$('.modal-overlay'))closeModal()});setInterval(async()=>{if(!state.user||$('.modal-overlay'))return;if(['dashboard','runs','jobs'].includes(state.page)){try{await refresh()}catch{}}},7000)}
+ if(ev.target.name==='dc_auth_mode'&&ev.target.closest('#datacenterForm'))updateProxmoxAuthFields();if(ev.target.name==='job_schedule_mode')showScheduleMode();if(ev.target.name==='step_type'&&state.editor){const s=state.editor.steps_json[state.selectedStep];const newType=ev.target.value;if(s.type!==newType){captureEditor();s.config=CONNECTION_STEP_TYPES[newType]?{connection_mode:'vault'}:{};s.type=newType;renderEditor()}}});$('#themeToggle').addEventListener('click',()=>{const themes=['dark','light','cyber'],current=document.body.className.replace('theme-',''),next=themes[(themes.indexOf(current)+1)%themes.length];localStorage.setItem('origami-theme',next);initTheme()});$('#logoutBtn').addEventListener('click',async()=>{try{await api('/logout','POST')}catch{}state.user=null;$('#application').hidden=true;$('#auth').hidden=false;$('#loginForm').reset();clearDeepLink();window.location.replace('/')});$('#globalSearch').addEventListener('input',ev=>{state.query=ev.target.value;if(state.page!=='jobs'&&state.query)showPage('jobs');else if(state.page==='jobs')render()});$('#menuToggle').addEventListener('click',()=>$('.sidebar').classList.toggle('visible'));document.addEventListener('keydown',ev=>{if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='k'){ev.preventDefault();$('#globalSearch').focus()}if(ev.key==='Escape'&&document.getElementById('groupLayer')){closeLayer('groupLayer');renderEditor()}else if(ev.key==='Escape'&&document.getElementById('credentialLayer'))closeLayer('credentialLayer');else if(ev.key==='Escape'&&document.getElementById('folderLayer'))closeLayer('folderLayer');else if(ev.key==='Escape'&&$('.modal-overlay'))closeModal()});setInterval(async()=>{if(!state.user||$('.modal-overlay'))return;if(['dashboard','runs','jobs'].includes(state.page)){try{await refresh()}catch{}}},7000)}
 bootstrap();

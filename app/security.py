@@ -142,17 +142,22 @@ def authenticate(username, password):
         return dict(row,groups_json=local_accounts.effective_groups(con,row)) if row else None
 
 
-def create_session(user):
+def create_session(user,auth_method='standard',sso_revision=None):
     sid, csrf = secrets.token_urlsafe(40), secrets.token_urlsafe(32)
     expire = (datetime.now(timezone.utc) + timedelta(hours=config.SESSION_HOURS)).isoformat(timespec='seconds')
     with db.session() as con:
         con.execute('BEGIN IMMEDIATE')
+        if auth_method=='sso':
+            from . import sso
+            cfg,revision=sso.read_config(con)
+            if not cfg['enabled'] or revision!=sso_revision:
+                raise HTTPException(401,'Configuration SSO modifiée')
         current=con.execute('SELECT enabled,password_hash FROM users WHERE id=?',(user['id'],)).fetchone()
         if not current or not current['enabled'] or current['password_hash']!=user.get('password_hash'):
             raise HTTPException(401,'Compte modifié : reconnectez-vous')
         con.execute('DELETE FROM sessions WHERE expires_at<?', (db.now(),))
-        con.execute('INSERT INTO sessions (sid_hash,user_id,csrf_hash,expires_at) VALUES (?,?,?,?)',
-                    (sha(sid), user['id'], sha(csrf), expire))
+        con.execute('INSERT INTO sessions (sid_hash,user_id,csrf_hash,expires_at,auth_method) VALUES (?,?,?,?,?)',
+                    (sha(sid), user['id'], sha(csrf), expire,auth_method))
         con.execute('UPDATE users SET last_login_at=? WHERE id=?',(db.now(),user['id']))
     return sid, csrf
 

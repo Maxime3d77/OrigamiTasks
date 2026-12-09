@@ -6,6 +6,12 @@
 (() => {
   const form=document.getElementById('loginForm');
   if(!form)return;
+  const toggle=document.getElementById('standardLoginToggle');
+  const link=document.getElementById('ssoLoginLink');
+  if(toggle)toggle.addEventListener('click',()=>{form.hidden=!form.hidden;toggle.setAttribute('aria-expanded',String(!form.hidden));if(!form.hidden)form.elements.namedItem('username')?.focus();});
+  if(link)link.addEventListener('click',()=>{const hash=window.location.hash||'';if(/^#\/(runs|jobs)\/[1-9]\d{0,14}$/.test(hash))link.href='/api/auth/sso/start?next='+encodeURIComponent(hash);});
+  const ssoError=document.getElementById('ssoLoginError');
+  if(ssoError&&new URLSearchParams(window.location.search).get('sso_error')==='1'){ssoError.textContent='Connexion SSO impossible. Vérifiez vos droits ou utilisez la connexion standard / LDAP.';form.hidden=false;toggle?.setAttribute('aria-expanded','true');window.history.replaceState(null,'','/'+(window.location.hash||''));}
   form.addEventListener('submit',async event=>{
     event.preventDefault();
     event.stopPropagation();

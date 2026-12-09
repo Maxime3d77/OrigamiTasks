@@ -11,7 +11,7 @@
   <div class="auth-glow"></div>
   <div class="auth-brand"><img src="/assets/logo.png" alt="OrigamiTasks"><div><strong>origami<span>tasks</span></strong><small>automation studio</small></div></div>
   <div class="auth-card"><div class="eyebrow">BON RETOUR</div><h1>Orchestrez l'impossible.</h1><p>Un espace pour piloter tous vos workflows, sans friction.</p>
-    <form id="loginForm" method="post" action="/api/login" autocomplete="on"><label>Identifiant<input name="username" autocomplete="username" required placeholder="admin ou identifiant LDAP"></label><label>Mot de passe<input name="password" type="password" autocomplete="current-password" required placeholder="••••••••••••"></label><div id="authError" class="auth-error"></div><button class="btn primary wide" type="submit">Ouvrir mon espace <span>↗</span></button></form>
+    <div id="ssoLogin" __SSO_HIDDEN__><a id="ssoLoginLink" class="btn primary wide sso-primary" href="/api/auth/sso/start">Connexion SSO <span>↗</span></a><button type="button" class="sso-standard" id="standardLoginToggle" aria-expanded="false" aria-controls="loginForm">Connexion standard / LDAP</button><div id="ssoLoginError" class="auth-error" role="alert"></div></div><form id="loginForm" method="post" action="/api/login" autocomplete="on" __STANDARD_HIDDEN__><label>Identifiant<input name="username" autocomplete="username" required placeholder="admin ou identifiant LDAP"></label><label>Mot de passe<input name="password" type="password" autocomplete="current-password" required placeholder="••••••••••••"></label><div id="authError" class="auth-error"></div><button class="btn primary wide" type="submit">Ouvrir mon espace <span>↗</span></button></form>
   </div>
   <div class="auth-footer">ORIGAMITASKS · OPEN AUTOMATION · v__APP_VERSION__</div>
 </div>
@@ -30,6 +30,7 @@
     <button class="nav-item" data-page="agents"><span class="nav-glyph">◉</span> Agents Linux / Windows</button>
     <button class="nav-item" data-page="ssh-inventory"><span class="nav-glyph">▤</span> Serveurs & groupes SSH</button>
     <button class="nav-item" data-page="datacenters"><span class="nav-glyph">◈</span> DC Proxmox</button>
+    <button class="nav-item" data-page="sso"><span class="nav-glyph">◇</span> Authentification SSO</button>
     <button class="nav-item" data-page="ldap"><span class="nav-glyph">⌁</span> LDAP / Active Directory</button>
      <button class="nav-item" data-page="users"><span class="nav-glyph">♧</span> Utilisateurs & droits</button>
     <button class="nav-item" data-page="updates"><span class="nav-glyph">⇣</span> Mises à jour</button>
