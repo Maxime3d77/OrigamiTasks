@@ -321,6 +321,31 @@ function vault(){if(!roleAdmin())return title('Coffre-fort','Réservé aux admin
 function ssoPage(){
  return title('Authentification SSO','Connexion OpenID Connect (Keycloak) et accès standard de secours.')+'<div class="panel" id="ssoAdminPanel"><p class="hint">Chargement…</p></div>';
 }
+function ssoGroupValues(value){
+ return Array.isArray(value)?value.filter(v=>typeof v==='string'&&v.trim()):typeof value==='string'&&value.trim()?[value]:[];
+}
+function ssoGroupChips(values){
+ return values.map(v=>'<button type="button" class="chip tag" data-action="sso-group-remove" data-value="'+e(v)+'" aria-label="Retirer '+e(v)+'">'+e(v)+' ×</button>').join('')||'<span class="hint">Aucun groupe</span>';
+}
+function ssoGroupField(label,name,value){
+ const values=ssoGroupValues(value);
+ return '<div class="field" data-sso-group="'+e(name)+'"><span>'+e(label)+'</span><input type="hidden" name="'+e(name)+'" value="'+e(JSON.stringify(values))+'"><div class="selected-items" data-sso-chips>'+ssoGroupChips(values)+'</div><div style="display:flex;gap:8px"><input type="text" data-sso-entry aria-label="'+e(label)+' — nouveau groupe" placeholder="/nom-du-groupe" maxlength="120" autocomplete="off"><button type="button" class="btn" data-action="sso-group-add">Ajouter</button></div><small class="hint">Chemin exact du groupe Keycloak. Cliquez sur × pour le retirer.</small></div>';
+}
+function ssoGroupChange(field,remove){
+ const hidden=$('input[type="hidden"]',field),entry=$('[data-sso-entry]',field);
+ let values=JSON.parse(hidden.value);
+ if(remove!==undefined){values=values.filter(v=>v!==remove);}
+ else{
+  const v=entry.value.trim().toLowerCase();
+  if(!v)return true;
+  if(v.length>120||v.startsWith('local:')||/[\x00-\x1f\x7f]/.test(v)){toast('Groupe SSO invalide',false);return false;}
+  if(!values.some(x=>x.toLowerCase()===v))values.push(v);
+  entry.value='';
+ }
+ hidden.value=JSON.stringify(values);
+ $('[data-sso-chips]',field).innerHTML=ssoGroupChips(values);
+ return true;
+}
 async function hydrateSSO(){
  const host=$('#ssoAdminPanel');if(!roleAdmin()||!host)return;
  try{
@@ -332,11 +357,14 @@ async function hydrateSSO(){
    +ldapInput('Client ID','client_id',c.client_id)
    +ldapInput('Client secret','client_secret','','password',c.has_client_secret?'Secret enregistré — laisser vide pour conserver':'Secret du client confidentiel')
    +ldapInput('Claim des groupes','groups_claim',c.groups_claim)
-   +ldapInput('Groupe administrateurs','admin_group',c.admin_group)
-   +ldapInput('Groupe opérateurs','operator_group',c.operator_group)
-   +ldapInput('Groupe lecteurs','viewer_group',c.viewer_group)
+   +ssoGroupField('Groupes administrateurs','admin_group',c.admin_group)
+   +ssoGroupField('Groupes opérateurs','operator_group',c.operator_group)
+   +ssoGroupField('Groupes lecteurs','viewer_group',c.viewer_group)
    +ldapCheck('Autoriser l’association aux comptes LDAP existants (même login)','link_ldap',c.link_ldap)
-   +'<div class="field full"><span>URI de redirection à déclarer dans Keycloak</span><code>'+e(c.redirect_uri||'Enregistrer d’abord l’URL publique')+'</code></div></div><p class="hint">Un groupe SSO autorisé est obligatoire. L’association LDAP suppose un annuaire fédéré de confiance et des identifiants immuables. Les comptes locaux ne sont jamais associés. L’enregistrement révoque les sessions SSO existantes, pas les sessions standard.</p><div class="tool-row"><button class="btn primary" data-action="sso-save">Enregistrer</button><button class="btn" data-action="sso-test">Tester la découverte OIDC</button></div><p class="hint">Le test vérifie les métadonnées et les endpoints, pas les identifiants ni la connexion utilisateur. Déconnexion locale uniquement.</p>';
+   +'<div class="field full"><span>URI de redirection à déclarer dans Keycloak</span><code>'+e(c.redirect_uri||'Enregistrer d’abord l’URL publique')+'</code></div></div><p class="hint">Au moins un groupe SSO autorisé est obligatoire. Priorité : administrateur > opérateur > lecteur. L’association LDAP suppose un annuaire fédéré de confiance et des identifiants immuables. Les comptes locaux ne sont jamais associés. L’enregistrement révoque les sessions SSO existantes, pas les sessions standard.</p><div class="tool-row"><button class="btn primary" data-action="sso-save">Enregistrer</button><button class="btn" data-action="sso-test">Tester la découverte OIDC</button></div><p class="hint">Le test vérifie les métadonnées et les endpoints, pas les identifiants ni la connexion utilisateur. Déconnexion locale uniquement.</p>';
+  $('[data-sso-entry]',host).forEach(input=>input.addEventListener('keydown',ev=>{
+   if(ev.key==='Enter'){ev.preventDefault();ssoGroupChange(input.closest('[data-sso-group]'));}
+  }));
  }catch(ex){if(host.isConnected)host.textContent=ex.message;}
 }
 function ldapPage(){
@@ -2070,6 +2098,10 @@ async function handleClick(ev){const b=ev.target.closest('[data-action], [data-p
  if(a==='group-browser'){await openGroupBrowser(b.dataset.role);return}
  if(a==='group-toggle'){const arr=state.editor.acl_json[state.groupRole]||[],group=b.dataset.name.toLowerCase();state.editor.acl_json[state.groupRole]=arr.includes(group)?arr.filter(x=>x!==group):[...arr,group];drawGroupBrowser();return}
  if(a==='group-done'){closeLayer('groupLayer');renderEditor();return}
+ if(a==='sso-group-add'||a==='sso-group-remove'){
+  if(!roleAdmin())return;
+  ssoGroupChange(b.closest('[data-sso-group]'),a==='sso-group-remove'?b.dataset.value:undefined);return;
+ }
  if(a==='sso-save'||a==='sso-test'){
   if(!roleAdmin())return;
   b.disabled=true;
@@ -2077,7 +2109,9 @@ async function handleClick(ev){const b=ev.target.closest('[data-action], [data-p
    if(a==='sso-test'){await api('/admin/sso/test','POST');toast('Découverte OIDC réussie');}
    else{
     const root=$('#ssoSettings'),data={};
-    for(const k of ['issuer','base_url','client_id','client_secret','groups_claim','admin_group','operator_group','viewer_group'])data[k]=root.querySelector('[name="'+k+'"]').value.trim();
+    for(const field of $('[data-sso-group]',root))if(!ssoGroupChange(field))return;
+    for(const k of ['issuer','base_url','client_id','client_secret','groups_claim'])data[k]=root.querySelector('[name="'+k+'"]').value.trim();
+    for(const k of ['admin_group','operator_group','viewer_group'])data[k]=JSON.parse(root.querySelector('[name="'+k+'"]').value);
     for(const k of ['enabled','link_ldap'])data[k]=root.querySelector('[name="'+k+'"]').checked;
     if(!confirm('Enregistrer la configuration SSO et révoquer les sessions SSO existantes ?'))return;
     await api('/admin/sso','PUT',data);toast('Configuration SSO enregistrée');await hydrateSSO();

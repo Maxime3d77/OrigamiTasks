@@ -21,7 +21,7 @@ def configured(monkeypatch):
     with db.session() as con:
         old=con.execute('SELECT * FROM sso_settings WHERE id=1').fetchone()
     settings=dict(enabled=True,issuer=ISSUER,base_url=BASE,client_id='origamitasks',
-                  client_secret='example-client-secret',viewer_group='readers',operator_group='operators',
+                  client_secret='example-client-secret',viewer_group=['readers','second-reader'],operator_group='operators',
                   admin_group='administrators')
     sso.save(settings,'test')
     try:
@@ -55,7 +55,7 @@ def test_oidc_complete_flow_and_replay(configured,monkeypatch):
         assert base64.urlsafe_b64encode(hashlib.sha256(data['code_verifier'][0].encode()).digest()).decode().rstrip('=')==flow['code_challenge'][0]
         now=int(time.time())
         token=jwt.encode(dict(iss=ISSUER,sub='test-subject',aud='origamitasks',iat=now,exp=now+120,
-                              nonce=flow['nonce'][0],preferred_username=USER,name='Example',groups=['readers']),
+                              nonce=flow['nonce'][0],preferred_username=USER,name='Example',groups=['second-reader']),
                          key,algorithm='RS256',headers={'kid':'test-key'})
         return httpx.Response(200,json={'id_token':token})
     monkeypatch.setattr(sso,'http_client',lambda:httpx.Client(transport=httpx.MockTransport(handler)))

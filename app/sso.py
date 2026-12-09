@@ -71,6 +71,8 @@ def current():
 
 def public():
     cfg,_=current()
+    for key in GROUP_FIELDS:
+        cfg[key]=group_values(cfg[key])
     secret=cfg.pop('client_secret')
     return dict(cfg,has_client_secret=bool(secret),redirect_uri=cfg['base_url']+'/api/auth/sso/callback' if cfg['base_url'] else '')
 
@@ -94,20 +96,45 @@ def origin(url):
     return (p.scheme,p.hostname,p.port or 443)
 
 
+GROUP_FIELDS = ('admin_group','operator_group','viewer_group')
+
+
+def group_values(value):
+    # Legacy settings are a single literal group; new settings are arrays.
+    items = [value] if isinstance(value,str) else value
+    if not isinstance(items,list) or len(items)>1000:
+        raise SSOError('Liste de groupes SSO invalide')
+    result=[]
+    for item in items:
+        if not isinstance(item,str):
+            raise SSOError('Groupe SSO invalide')
+        item=item.strip().lower()
+        if not item:
+            continue
+        if item.startswith('local:') or len(item)>120 or any(ord(c)<32 or ord(c)==127 for c in item):
+            raise SSOError('Groupe SSO invalide')
+        if item not in result:
+            result.append(item)
+    return result
+
+
+def group_role(cfg,groups):
+    return next((r for r in ('admin','operator','viewer')
+                 if set(group_values(cfg[r+'_group'])).intersection(groups)),None)
+
+
 def validate(cfg):
     if type(cfg['enabled']) is not bool or type(cfg['link_ldap']) is not bool:
         raise SSOError('Option SSO invalide')
     for key in DEFAULTS:
-        if key not in ('enabled','link_ldap') and (not isinstance(cfg[key],str) or len(cfg[key])>2000):
+        if key not in ('enabled','link_ldap',*GROUP_FIELDS) and (not isinstance(cfg[key],str) or len(cfg[key])>2000):
             raise SSOError('Champ SSO invalide')
     if cfg['issuer']: cfg['issuer']=https_url(cfg['issuer'])
     if cfg['base_url']: cfg['base_url']=https_url(cfg['base_url'],True)
     if not re.fullmatch(r'[A-Za-z0-9_.-]{1,100}',cfg['groups_claim']):
         raise SSOError('Nom du claim de groupes invalide')
-    for k in ('admin_group','operator_group','viewer_group'):
-        cfg[k]=cfg[k].strip().lower()
-        if cfg[k].startswith('local:') or len(cfg[k])>120:
-            raise SSOError('Groupe SSO invalide')
+    for k in GROUP_FIELDS:
+        cfg[k]=group_values(cfg[k])
     if cfg['enabled']:
         if not config.COOKIE_SECURE:
             raise SSOError('COOKIE_SECURE=true et HTTPS sont requis pour activer le SSO')
@@ -229,7 +256,7 @@ def provision(cfg,rev,claims):
     if not isinstance(raw,list) or len(raw)>1000 or any(not isinstance(x,str) or len(x)>120 for x in raw):
         raise SSOError('Claim de groupes absent ou invalide')
     groups=sorted({x.lower() for x in raw if x and not x.lower().startswith('local:')})
-    role=next((r for r in ('admin','operator','viewer') if cfg[r+'_group'] and cfg[r+'_group'] in groups),None)
+    role=group_role(cfg,groups)
     if not role: raise SSOError('Aucun groupe SSO autorisé')
     display=claims.get('name')
     display=display[:120] if isinstance(display,str) and display.strip() else username
