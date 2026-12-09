@@ -119,7 +119,7 @@ def test_sso(request:Request):
         cfg,_=sso.current()
         if not cfg['issuer']: raise sso.SSOError('Issuer manquant')
         with sso.http_client() as client: sso.discover(cfg,client)
-    except Exception: raise HTTPException(422,'Découverte OIDC impossible : vérifier issuer, HTTPS, certificat et endpoints RS256') from None
+    except Exception as exc: raise HTTPException(422,sso.report('Découverte OIDC',exc)) from None
     return {'ok':True}
 
 
@@ -136,7 +136,8 @@ def sso_start(next:str=''):
         response=RedirectResponse(url,status_code=303)
         response.set_cookie('origami_sso_flow',browser,max_age=300,secure=True,httponly=True,samesite='lax',path='/api/auth/sso')
         return response
-    except Exception:
+    except Exception as exc:
+        db.audit('sso','auth.failed','login',sso.report('Démarrage',exc))
         return sso_failure()
 
 
@@ -146,6 +147,7 @@ def sso_callback(request:Request,code:str='',state:str='',error:str=''):
         browser=request.cookies.get('origami_sso_flow','')
         if error:
             sso.consume(state,browser)
+            db.audit('sso','auth.failed','login',sso.report('Retour fournisseur',sso.SSOError('Authentification refusée ou annulée')))
             return sso_failure()
         user,revision,next_route=sso.finish(code,state,browser)
         sid,csrf=security.create_session(user,auth_method='sso',sso_revision=revision)
@@ -155,8 +157,8 @@ def sso_callback(request:Request,code:str='',state:str='',error:str=''):
         response.delete_cookie('origami_sso_flow',path='/api/auth/sso',secure=True,httponly=True,samesite='lax')
         db.audit(user['username'],'auth.login','login','SSO')
         return response
-    except Exception:
-        db.audit('sso','auth.failed','login','Échec OIDC')
+    except Exception as exc:
+        db.audit('sso','auth.failed','login',sso.report('Callback',exc))
         return sso_failure()
 
 

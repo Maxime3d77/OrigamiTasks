@@ -6,6 +6,8 @@ import json
 import re
 import secrets
 import time
+import ssl
+import logging
 from urllib.parse import urlencode, urlsplit
 
 import httpx
@@ -16,6 +18,38 @@ from . import config, db, security, local_accounts
 
 class SSOError(ValueError):
     pass
+
+
+logger=logging.getLogger('uvicorn.error')
+
+
+def diagnostic(exc):
+    # Never include arbitrary exception text, URLs, response bodies, codes or tokens.
+    if isinstance(exc, SSOError):
+        return str(exc)  # SSOError messages in this module are fixed strings.
+    if isinstance(exc, jwt.ExpiredSignatureError): return 'ID Token expiré'
+    if isinstance(exc, jwt.InvalidAudienceError): return 'Audience de l’ID Token incorrecte'
+    if isinstance(exc, jwt.InvalidIssuerError): return 'Issuer de l’ID Token incorrect'
+    if isinstance(exc, jwt.MissingRequiredClaimError): return 'Claim obligatoire absent de l’ID Token'
+    if isinstance(exc, jwt.InvalidSignatureError): return 'Signature de l’ID Token invalide'
+    if isinstance(exc, jwt.PyJWTError): return 'ID Token invalide'
+    if isinstance(exc, httpx.HTTPStatusError): return 'Réponse HTTP '+str(exc.response.status_code)+' du fournisseur OIDC'
+    if isinstance(exc, httpx.TimeoutException): return 'Délai de connexion au fournisseur OIDC dépassé'
+    if isinstance(exc, httpx.ConnectError):
+        cause=exc
+        for _ in range(8):
+            if isinstance(cause,ssl.SSLError): return 'Validation TLS du fournisseur OIDC en échec'
+            cause=cause.__cause__
+            if cause is None: break
+        return 'Connexion au fournisseur OIDC impossible (DNS, réseau ou TLS)'
+    if isinstance(exc, httpx.HTTPError): return 'Erreur de transport HTTP OIDC'
+    return 'Erreur interne ou réponse OIDC invalide ('+type(exc).__name__+')'
+
+
+def report(stage,exc):
+    message=stage+' : '+diagnostic(exc)
+    logger.warning('SSO : %s',message)
+    return message
 
 
 DEFAULTS=dict(enabled=False,issuer='',base_url='',client_id='',client_secret='',
@@ -234,9 +268,13 @@ def finish(code,state,browser):
     if not cfg['enabled'] or not config.COOKIE_SECURE or rev!=flow['revision'] or not code or len(code)>4000:
         raise SSOError('Session SSO invalide')
     with http_client() as client:
-        doc=discover(cfg,client)
-        token=json_response(client.post(doc['token_endpoint'],data={
+        try: doc=discover(cfg,client)
+        except Exception as exc: raise SSOError('Découverte : '+diagnostic(exc)) from None
+        try: token=json_response(client.post(doc['token_endpoint'],data={
             'grant_type':'authorization_code','code':code,'redirect_uri':cfg['base_url']+'/api/auth/sso/callback',
             'client_id':cfg['client_id'],'client_secret':cfg['client_secret'],'code_verifier':flow['verifier']}))
-        claims=verify_token(token.get('id_token'),cfg,doc,flow,client)
-    return provision(cfg,rev,claims),rev,flow['next']
+        except Exception as exc: raise SSOError('Échange du code : '+diagnostic(exc)) from None
+        try: claims=verify_token(token.get('id_token'),cfg,doc,flow,client)
+        except Exception as exc: raise SSOError('Validation du jeton : '+diagnostic(exc)) from None
+    try: return provision(cfg,rev,claims),rev,flow['next']
+    except Exception as exc: raise SSOError('Identité et groupes : '+diagnostic(exc)) from None
