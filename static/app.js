@@ -362,7 +362,7 @@ async function hydrateSSO(){
    +ssoGroupField('Groupes lecteurs','viewer_group',c.viewer_group)
    +ldapCheck('Autoriser l’association aux comptes LDAP existants (même login)','link_ldap',c.link_ldap)
    +'<div class="field full"><span>URI de redirection à déclarer dans Keycloak</span><code>'+e(c.redirect_uri||'Enregistrer d’abord l’URL publique')+'</code></div></div><p class="hint">Au moins un groupe SSO autorisé est obligatoire. Priorité : administrateur > opérateur > lecteur. L’association LDAP suppose un annuaire fédéré de confiance et des identifiants immuables. Les comptes locaux ne sont jamais associés. L’enregistrement révoque les sessions SSO existantes, pas les sessions standard.</p><div class="tool-row"><button class="btn primary" data-action="sso-save">Enregistrer</button><button class="btn" data-action="sso-test">Tester la découverte OIDC</button></div><p class="hint">Le test vérifie les métadonnées et les endpoints, pas les identifiants ni la connexion utilisateur. Déconnexion locale uniquement.</p>';
-  $('[data-sso-entry]',host).forEach(input=>input.addEventListener('keydown',ev=>{
+  $$('[data-sso-entry]',host).forEach(input=>input.addEventListener('keydown',ev=>{
    if(ev.key==='Enter'){ev.preventDefault();ssoGroupChange(input.closest('[data-sso-group]'));}
   }));
  }catch(ex){if(host.isConnected)host.textContent=ex.message;}
@@ -2109,7 +2109,7 @@ async function handleClick(ev){const b=ev.target.closest('[data-action], [data-p
    if(a==='sso-test'){await api('/admin/sso/test','POST');toast('Découverte OIDC réussie');}
    else{
     const root=$('#ssoSettings'),data={};
-    for(const field of $('[data-sso-group]',root))if(!ssoGroupChange(field))return;
+    for(const field of $$('[data-sso-group]',root))if(!ssoGroupChange(field))return;
     for(const k of ['issuer','base_url','client_id','client_secret','groups_claim'])data[k]=root.querySelector('[name="'+k+'"]').value.trim();
     for(const k of ['admin_group','operator_group','viewer_group'])data[k]=JSON.parse(root.querySelector('[name="'+k+'"]').value);
     for(const k of ['enabled','link_ldap'])data[k]=root.querySelector('[name="'+k+'"]').checked;

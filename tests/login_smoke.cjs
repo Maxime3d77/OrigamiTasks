@@ -232,5 +232,34 @@ async function runScenario(response,hash=''){
   assert(statCtx.runStat('Errors',3,'History','!', 'errors').includes('data-action="run-stat" data-value="errors"'));
   assert(source.includes("archive:'current',sort:'date_desc',page:1"));
   assert(source.includes('data-action="run-archive"'));
+  // Exercise the real SSO hydration and group editor with DOM doubles.
+  const ssoStart=source.indexOf('function ssoGroupValues('),ssoEnd=source.indexOf('function ldapPage()',ssoStart);
+  const selectorStart=source.indexOf('const $='),selectorEnd=source.indexOf('const e=',selectorStart);
+  const entries=['admin_group','operator_group','viewer_group'].map(name=>{
+    const hidden={value:JSON.stringify(name==='admin_group'?['/admins']:[])},chips={innerHTML:''},entry={value:'',addEventListener(type,fn){this[type]=fn},closest(){return field}};
+    const field={hidden,chips,entry,querySelector(sel){return sel==='input[type="hidden"]'?hidden:sel==='[data-sso-entry]'?entry:chips}};
+    return field;
+  });
+  const host={isConnected:true,innerHTML:'',textContent:'',querySelectorAll(sel){assert.equal(sel,'[data-sso-entry]');return entries.map(f=>f.entry)}};
+  const ctx={document:{querySelector:()=>host},roleAdmin:()=>true,api:async()=>({admin_group:['/admins'],operator_group:[],viewer_group:[]}),ldapInput:()=>'',ldapCheck:()=>'',e:String,toast:msg=>{throw Error(msg)}};
+  vm.createContext(ctx);vm.runInContext(source.slice(selectorStart,selectorEnd)+source.slice(ssoStart,ssoEnd),ctx);
+  await ctx.hydrateSSO();
+  assert.equal(host.textContent,'');
+  assert(host.innerHTML.includes('/admins'));
+  for(const field of entries)assert.equal(typeof field.entry.keydown,'function');
+  entries[0].entry.value='/SECOND';
+  entries[0].entry.keydown({key:'Enter',preventDefault(){}});
+  assert.deepEqual(JSON.parse(entries[0].hidden.value),['/admins','/second']);
+  entries[0].entry.value='/second';ctx.ssoGroupChange(entries[0]);
+  assert.deepEqual(JSON.parse(entries[0].hidden.value),['/admins','/second']);
+  ctx.ssoGroupChange(entries[0],'/admins');
+  assert.deepEqual(JSON.parse(entries[0].hidden.value),['/second']);
+  // Execute the actual save loop, including pending unsubmitted entries.
+  const saveLine=source.split('\n').find(line=>line.includes("for(const field of ")&&line.includes('[data-sso-group]'));
+  assert(saveLine);
+  entries[1].entry.value='/ops';
+  ctx.root={querySelectorAll:()=>entries};
+  vm.runInContext('(function(){'+saveLine+'})()',ctx);
+  assert.deepEqual(JSON.parse(entries[1].hidden.value),['/ops']);
   console.log('login smoke: secure POST, no GET leakage, success and error paths OK');
 })().catch(ex=>{console.error(ex);process.exitCode=1});
