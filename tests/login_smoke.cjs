@@ -12,6 +12,20 @@ assert.match(html,/<form id="loginForm" method="post" action="\/api\/login"/);
 assert(!html.includes('<form id="loginForm"><label>'));
 assert(html.indexOf('/assets/login.js')<html.indexOf('/assets/app.js'));
 
+
+assert(html.includes('id="ssoLoginLink"'));
+assert(html.includes('id="standardLoginToggle"'));
+{
+ const handlers={};
+ const form={hidden:true,addEventListener(){},elements:{namedItem:()=>({focus(){}})}};
+ const toggle={addEventListener:(name,fn)=>handlers.toggle=fn,setAttribute(){}};
+ const link={addEventListener:(name,fn)=>handlers.link=fn};
+ const document={getElementById:id=>({loginForm:form,standardLoginToggle:toggle,ssoLoginLink:link}[id]||null)};
+ vm.runInNewContext(script,{document,window:{location:{hash:'#/runs/42'}}});
+ handlers.toggle();assert.equal(form.hidden,false);
+ handlers.toggle();assert.equal(form.hidden,true);
+ handlers.link();assert.equal(link.href,'/api/auth/sso/start?next=%23%2Fruns%2F42');
+}
 async function runScenario(response,hash=''){
   let handler,request,navigated, prevented=false,stopped=false, reset=false;
   const error={textContent:''},button={disabled:false};

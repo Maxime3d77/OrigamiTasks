@@ -132,7 +132,7 @@ def safe_next(value):
 
 def begin(next_route=''):
     cfg,rev=current()
-    if not cfg['enabled']: raise SSOError('SSO désactivé')
+    if not cfg['enabled'] or not config.COOKIE_SECURE: raise SSOError('SSO désactivé ou HTTPS non configuré')
     with http_client() as client:
         doc=discover(cfg,client)
     state,browser,nonce,verifier=(secrets.token_urlsafe(32) for _ in range(4))
@@ -231,7 +231,7 @@ def provision(cfg,rev,claims):
 def finish(code,state,browser):
     flow=consume(state,browser)
     cfg,rev=current()
-    if not cfg['enabled'] or rev!=flow['revision'] or not code or len(code)>4000:
+    if not cfg['enabled'] or not config.COOKIE_SECURE or rev!=flow['revision'] or not code or len(code)>4000:
         raise SSOError('Session SSO invalide')
     with http_client() as client:
         doc=discover(cfg,client)

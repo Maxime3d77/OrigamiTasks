@@ -152,9 +152,11 @@ def create_session(user,auth_method='standard',sso_revision=None):
             cfg,revision=sso.read_config(con)
             if not cfg['enabled'] or revision!=sso_revision:
                 raise HTTPException(401,'Configuration SSO modifiée')
-        current=con.execute('SELECT enabled,password_hash FROM users WHERE id=?',(user['id'],)).fetchone()
+        current=con.execute('SELECT enabled,password_hash,role,groups_json FROM users WHERE id=?',(user['id'],)).fetchone()
         if not current or not current['enabled'] or current['password_hash']!=user.get('password_hash'):
             raise HTTPException(401,'Compte modifié : reconnectez-vous')
+        if auth_method=='sso' and (current['role']!=user['role'] or set(local_accounts.effective_groups(con,dict(current,id=user['id'])))!=set(user['groups_json'])):
+            raise HTTPException(401,'Droits modifiés : reconnectez-vous')
         con.execute('DELETE FROM sessions WHERE expires_at<?', (db.now(),))
         con.execute('INSERT INTO sessions (sid_hash,user_id,csrf_hash,expires_at,auth_method) VALUES (?,?,?,?,?)',
                     (sha(sid), user['id'], sha(csrf), expire,auth_method))
