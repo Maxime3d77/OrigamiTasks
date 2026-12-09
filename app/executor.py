@@ -69,6 +69,13 @@ def interpolate(text, ctx):
             return str(ctx.get('work_status') or 'running').upper()
         if key == 'last.status':
             return str(ctx.get('last', {}).get('status') or 'running').upper()
+        if key in ('job.name', 'workflow.name'):
+            name = ' '.join(str(ctx.get('job_name') or '').splitlines())
+            if ctx.get('matrix_name_markdown'):
+                # Workflow names are literal text, not Markdown links or markup.
+                import string
+                name = ''.join('\\'+c if c in string.punctuation else c for c in name)
+            return name
         if key in ('job.id', 'workflow.id'):
             return str(ctx.get('job_id') or '')
         if key in ('run.url', 'job.url', 'workflow.url'):
@@ -276,7 +283,10 @@ def execute(step, ctx):
     raw = step.get('config') or {}
     if typ == 'matrix' and raw.get('console_url'):
         ctx = dict(ctx, console_url=raw['console_url'])
-    opts = expand(raw, ctx)
+    if typ == 'matrix' and raw.get('message_format') == 'markdown':
+        opts = {k:expand(v,dict(ctx,matrix_name_markdown=True) if k=='message' else ctx) for k,v in raw.items()}
+    else:
+        opts = expand(raw, ctx)
     mode = opts.get('connection_mode')
     if mode not in (None, 'manual', 'vault'):
         raise StepError('Mode de connexion invalide')

@@ -14,6 +14,8 @@ Messages are sent via `PUT /_matrix/client/v3/rooms/{room}/send/m.room.message/{
 Choose **Rich text (Markdown)** in a Matrix step. The toolbar inserts bold, italic, strikethrough, code, links, lists, quotations, line breaks and emoji. Preview does not contact Matrix or expand workflow variables.
 
 ```markdown
+**{{ job.name }}**
+
 ✅ **Run completed**
 **Run:** [#{{ run.id }}]({{ run.url }})
 **Status:** {{ run.status }}
@@ -61,3 +63,5 @@ See [Proxmox task integration](proxmox.md) for inventory, authorization and appr
 The destination is approved **per admin-managed profile**: a step cannot redirect the bot token to a different homeserver. Only root HTTPS origins are allowed (no URL path, query, user information). Loopback/special endpoints and redirects are rejected. Supported TLS ports are 443, 8443, and 8448.
 
 `{{ run.duration }}` is elapsed workflow time excluding queue wait and measured before Matrix delivery; `{{ run.duration_seconds }}` is the numeric equivalent. Stop (requires run permission) cancels queued tasks or requests cancellation of active runs. Ansible requires `python3` on the Linux runner: the invocation has an isolated process group receiving TERM then KILL. Delay steps are interruptible; other adapters wait for the current step to finish. Cancellation prevents subsequent steps, retries and dependencies; completed changes are not rolled back and remote commands may continue. Check the log and runner if remote stop is unconfirmed.
+
+Both Matrix templates start with `{{ job.name }}` (alias `{{ workflow.name }}`), the workflow name snapshotted at enqueue time. Markdown delivery treats the name as literal text. Previously saved messages are not overwritten automatically.
