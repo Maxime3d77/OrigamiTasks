@@ -204,7 +204,7 @@ def effective_acl(acl):
     for prefix in ('','user_'):
         for action,legacy in (('logs',('view','run','edit')),('cancel',('run','edit'))):
             key=prefix+action
-            result[key]=list(acl[key]) if key in acl else list(dict.fromkeys(v for k in legacy for v in result[prefix+k]))
+            result[key]=list(acl[key]) if key in acl else (list(dict.fromkeys(v for k in legacy for v in result[k])) if not prefix else [])
     return result
 
 
