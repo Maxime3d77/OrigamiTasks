@@ -102,3 +102,6 @@ Each step can retry at most five times and set a timeout bounded by `MAX_STEP_SE
 ## Role-based access
 
 Admins manage jobs, vault and datacenters. Operators may run/edit jobs only when job group ACL permits it; a viewer can read permitted jobs. An operator cannot assign a new vault credential or modify Proxmox steps; nevertheless a workflow editor running scripts with existing credentials has significant privileges.
+
+### Revision history
+Administrators can open History on a workflow card, compare a saved revision with the current definition, and restore it. Existing workflows receive an initial snapshot automatically. Saves publish immediately; restoration preserves current ACLs and disables the workflow until reviewed. Vault references are saved, not decrypted vault contents. Deleting a workflow deletes its revision history. Drafts are not yet supported.

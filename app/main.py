@@ -920,6 +920,55 @@ def read_job(job_id: int, request: Request):
     return job
 
 
+from . import workflow_versions
+
+
+@app.get('/api/jobs/{job_id}/versions')
+def list_workflow_versions(job_id:int,request:Request):
+    security.require(request,role='admin')
+    with db.session() as con:
+        job=get_job(con,job_id)
+        rows=con.execute('SELECT revision,actor,comment,created_at,snapshot FROM workflow_versions WHERE job_id=? ORDER BY revision DESC',(job_id,)).fetchall()
+        current=workflow_versions.snapshot(job)
+    return {'items':[dict(revision=r['revision'],actor=r['actor'],comment=r['comment'],created_at=r['created_at'],
+                         matches_current=json.loads(r['snapshot'])==current) for r in rows]}
+
+
+@app.get('/api/jobs/{job_id}/versions/{revision}')
+def read_workflow_version(job_id:int,revision:int,request:Request):
+    security.require(request,role='admin')
+    with db.session() as con:
+        job=get_job(con,job_id)
+        row=con.execute('SELECT * FROM workflow_versions WHERE job_id=? AND revision=?',(job_id,revision)).fetchone()
+        if not row: raise HTTPException(404,'Version introuvable')
+    return {'revision':revision,'snapshot':json.loads(row['snapshot']),'current':workflow_versions.snapshot(job)}
+
+
+@app.post('/api/jobs/{job_id}/versions/{revision}/restore')
+def restore_workflow_version(job_id:int,revision:int,request:Request):
+    user=security.require(request,role='admin',mutate=True)
+    with db.session() as con:
+        con.execute('BEGIN IMMEDIATE')
+        old=get_job(con,job_id)
+        row=con.execute('SELECT snapshot FROM workflow_versions WHERE job_id=? AND revision=?',(job_id,revision)).fetchone()
+        if not row: raise HTTPException(404,'Version introuvable')
+        payload=json.loads(row['snapshot'])
+        payload['acl_json']=old['acl_json']
+        # Never resume a historical automatic schedule without review.
+        payload['enabled']=False
+        fields=validate_job(payload)
+        try:
+            dependencies.validate(con,json.loads(fields['schedule_json']),job_id=job_id)
+        except dependencies.DependencyError as exc:
+            raise HTTPException(422,str(exc)) from None
+        workflow_versions.record(con,old,user['username'],'Avant restauration')
+        con.execute('UPDATE jobs SET name=:name,description=:description,folder=:folder,tags_json=:tags_json,steps_json=:steps_json,schedule_json=:schedule_json,notification_json=:notification_json,enabled=:enabled,next_run_at=:next_run_at,updated_at=:updated_at WHERE id=:id',
+                    dict(fields,id=job_id,updated_at=db.now()))
+        new_revision=workflow_versions.record(con,get_job(con,job_id),user['username'],'Restauration de la version '+str(revision))
+    db.audit(user['username'],'job.restore',job_id,str(revision))
+    return {'revision':new_revision,'enabled':False}
+
+
 @app.post('/api/jobs')
 def create_job(payload: dict[str,Any], request: Request):
     user=security.require(request,role='admin',mutate=True)
@@ -934,6 +983,7 @@ def create_job(payload: dict[str,Any], request: Request):
                         'VALUES (:name,:description,:folder,:tags_json,:acl_json,:steps_json,:schedule_json,:notification_json,:enabled,:next_run_at,:created_by,:created_at,:updated_at)',
                         dict(fields,created_by=user['username'],created_at=db.now(),updated_at=db.now()))
         id_=cur.lastrowid
+        workflow_versions.record(con,get_job(con,id_),user['username'],'Création')
     db.audit(user['username'],'job.create',id_,fields['name'])
     return {'id':id_}
 
@@ -972,8 +1022,10 @@ def update_job(job_id: int,payload:dict[str,Any],request: Request):
                 current=str(step.get('config',{}).get('credential_id') or '')
                 if current != existing_creds.get(step['id'],''):
                     raise HTTPException(403,'Seul un administrateur peut attribuer ou changer un identifiant de coffre')
+        workflow_versions.record(con,old,user['username'],'État avant modification')
         con.execute('UPDATE jobs SET name=:name,description=:description,folder=:folder,tags_json=:tags_json,acl_json=:acl_json,steps_json=:steps_json,schedule_json=:schedule_json,notification_json=:notification_json,enabled=:enabled,next_run_at=:next_run_at,updated_at=:updated_at WHERE id=:id',
                     dict(fields,id=job_id,updated_at=db.now()))
+        workflow_versions.record(con,get_job(con,job_id),user['username'],str(payload.get('revision_comment') or 'Modification')[:300])
     db.audit(user['username'],'job.update',job_id,fields['name'])
     return {'ok':True}
 

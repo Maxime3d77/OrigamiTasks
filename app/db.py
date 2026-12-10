@@ -72,6 +72,12 @@ CREATE TABLE IF NOT EXISTS jobs (
  enabled INTEGER NOT NULL DEFAULT 1,
  next_run_at TEXT, created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS workflow_versions (
+ job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+ revision INTEGER NOT NULL, snapshot TEXT NOT NULL, actor TEXT NOT NULL,
+ comment TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL,
+ PRIMARY KEY(job_id,revision)
+);
 CREATE TABLE IF NOT EXISTS workflow_folders (
  id INTEGER PRIMARY KEY,
  path TEXT NOT NULL UNIQUE,
@@ -265,6 +271,11 @@ def initialize():
             existing = {row["name"] for row in con.execute("PRAGMA table_info("+table+")")}
             if column not in existing:
                 con.execute("ALTER TABLE "+table+" ADD COLUMN "+column+" "+definition)
+        # Seed existing workflows once, after schema migrations.
+        from . import workflow_versions
+        for row in con.execute('SELECT * FROM jobs WHERE NOT EXISTS (SELECT 1 FROM workflow_versions WHERE job_id=jobs.id)').fetchall():
+            workflow_versions.record(con,obj(row,'tags_json','steps_json','schedule_json','notification_json'),
+                                     row['created_by'],'Version initiale importée')
         # Recover historical successful sign-ins, never failed attempts or activity.
         con.execute("CREATE INDEX IF NOT EXISTS idx_audit_login_actor ON audit(actor,created_at) WHERE action='auth.login' AND target='login'")
         con.execute("""UPDATE users SET last_login_at=(

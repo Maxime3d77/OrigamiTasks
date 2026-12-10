@@ -103,3 +103,6 @@ Jusqu'à cinq reprises par étape, avec timeout plafonné par `MAX_STEP_SECONDS`
 ## Accès
 
 L'administrateur gère les workflows, le coffre et les datacenters. L'opérateur exécute/édite uniquement selon les ACL de groupe ; le lecteur consulte uniquement. L'opérateur ne peut pas attribuer un nouveau credential ni modifier les étapes Proxmox, mais un script éditable avec des credentials existants reste privilégié.
+
+### Historique des versions
+Les administrateurs peuvent ouvrir Historique sur une carte workflow, comparer une révision à la définition actuelle et la restaurer. Les workflows existants reçoivent une version initiale automatiquement. L’enregistrement publie immédiatement ; la restauration conserve les ACL actuelles et désactive le workflow jusqu’à vérification. Les références du coffre sont conservées, pas son contenu déchiffré. La suppression du workflow supprime son historique. Le mode brouillon n’est pas encore disponible.
