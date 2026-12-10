@@ -1673,11 +1673,33 @@ def audit(request:Request, category:str='all', search:str=''):
     return {'items':[dict(r) for r in records],'category':category}
 
 
+def selected_update_branch(con):
+    row=con.execute('SELECT branch FROM update_channel WHERE id=1').fetchone()
+    return row['branch'] if row else (config.GIT_BRANCH if config.GIT_BRANCH in ('main','dev') else 'main')
+
+
+@app.put('/api/updates/channel')
+def update_channel(payload:dict[str,Any],request:Request):
+    user=security.require(request,role='admin',mutate=True)
+    branch=payload.get('branch')
+    if branch not in ('main','dev'):
+        raise HTTPException(422,'Canal de mise à jour invalide')
+    with db.session() as con:
+        con.execute('BEGIN IMMEDIATE')
+        if con.execute("SELECT 1 FROM updates WHERE status IN ('queued','running') LIMIT 1").fetchone():
+            raise HTTPException(409,'Une opération Git est déjà en cours')
+        con.execute('INSERT INTO update_channel(id,branch) VALUES (1,?) ON CONFLICT(id) DO UPDATE SET branch=excluded.branch',(branch,))
+        con.execute("INSERT INTO updates(action,actor,created_at,status) VALUES ('check',?,?,'queued')",(user['username'],db.now()))
+    db.audit(user['username'],'update.channel',branch)
+    return {'git_branch':branch}
+
+
 @app.get('/api/updates')
 def updates(request:Request):
     security.require(request,role='admin')
     with db.session() as con:
         rows=con.execute('SELECT * FROM updates ORDER BY id DESC LIMIT 15').fetchall()
+        branch=selected_update_branch(con)
     state=config.DATA/'update-state.json'
     info={}
     if state.exists():
@@ -1690,7 +1712,7 @@ def updates(request:Request):
             worker_online=0<=time.time()-heartbeat_path.stat().st_mtime<25
         except OSError:
             pass
-    return {'version':config.APP_VERSION,'git_branch':config.GIT_BRANCH,
+    return {'version':config.APP_VERSION,'git_branch':branch,
             'worker':info,'worker_online':worker_online,
             'requests':[dict(x) for x in rows]}
 
@@ -1702,6 +1724,7 @@ def request_update(payload:dict[str,Any],request:Request):
     if action not in ('check','preflight','apply'):
         raise HTTPException(422,'Action inconnue')
     with db.session() as con:
+        con.execute('BEGIN IMMEDIATE')
         queued=con.execute("SELECT COUNT(*) FROM updates WHERE status IN ('queued','running')").fetchone()[0]
         if queued: raise HTTPException(409,'Une opération Git est déjà en cours')
         cur=con.execute('INSERT INTO updates (action,actor,created_at,status) VALUES (?,?,?,?)',

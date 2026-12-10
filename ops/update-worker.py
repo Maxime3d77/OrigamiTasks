@@ -53,12 +53,21 @@ def process(root, action, branch, allowed_origin):
     old=execute(git+['rev-parse','HEAD'],root)
     execute(git+['fetch','--no-tags','origin',f'refs/heads/{branch}'],root,timeout=180)
     remote=execute(git+['rev-parse','FETCH_HEAD'],root)
-    subprocess.run(git+['merge-base','--is-ancestor',old,remote],cwd=root,check=True,stdout=subprocess.DEVNULL)
-    available=(old!=remote)
+    ancestor=subprocess.run(git+['merge-base','--is-ancestor',old,remote],cwd=root,stdout=subprocess.DEVNULL).returncode
+    available=(old!=remote and ancestor==0)
     current_version=version_at(root,git,'HEAD')
     latest_version=version_at(root,git,'FETCH_HEAD')
     latest_date=execute(git+['show','-s','--format=%cI','FETCH_HEAD'],root,timeout=15)
     remote_count=int(execute(git+['rev-list','--count',old+'..'+remote],root,timeout=15))
+    if ancestor!=0:
+        state_write(root,'Canal sélectionné en retard ou divergent : retour arrière interdit',
+                    current=old,latest=remote,available=False,branch=branch,
+                    current_version=current_version,latest_version=latest_version,
+                    latest_date=latest_date,blocked=True,
+                    error='Attendre une version du canal qui contient le commit installé')
+        if action=='check':
+            return 'Canal vérifié : installation bloquée (aucune rétrogradation automatique)'
+        raise RuntimeError('Retour arrière ou divergence Git interdit')
     state_write(root,'Mise à jour disponible' if available else 'Déjà à jour',
                 current=old, latest=remote, available=available, origin=origin,
                 branch=branch, current_version=current_version,
@@ -93,7 +102,13 @@ def process(root, action, branch, allowed_origin):
         dst=sqlite3.connect(backup/f'origamitasks-{int(time.time())}.db')
         src.backup(dst);src.close();dst.close()
     try:
-        execute(git+['merge','--ff-only','FETCH_HEAD'],root,timeout=30)
+        # A channel is a trusted remote ref, not the current local branch.
+        # Detached HEAD avoids advancing the wrong local branch during a switch.
+        local_branch=execute(git+['rev-parse','--abbrev-ref','HEAD'],root)
+        if local_branch==branch:
+            execute(git+['merge','--ff-only',remote],root,timeout=30)
+        else:
+            execute(git+['switch','--detach',remote],root,timeout=30)
         execute(['docker','compose','up','-d','--build','--remove-orphans'],root,timeout=900)
         port=int(os.environ.get('ORIGAMI_PORT','8080'))
         last=''
@@ -111,7 +126,10 @@ def process(root, action, branch, allowed_origin):
             time.sleep(2)
         raise RuntimeError('Healthcheck échoué après redéploiement '+last)
     except Exception as exc:
-        execute(git+['reset','--hard',old],root,timeout=30)
+        if 'local_branch' in locals() and local_branch!='HEAD' and local_branch!=branch:
+            execute(git+['switch',local_branch],root,timeout=30)
+        else:
+            execute(git+['reset','--hard',old],root,timeout=30)
         execute(['docker','compose','up','-d','--build'],root,timeout=900)
         raise RuntimeError('Rollback applicatif demandé: '+str(exc))
 
@@ -126,6 +144,17 @@ def heartbeat(root):
     os.replace(tmp,target)
 
 
+def selected_branch(root, fallback):
+    try:
+        with sqlite3.connect(root/'data/origamitasks.db',timeout=5) as con:
+            row=con.execute('SELECT branch FROM update_channel WHERE id=1').fetchone()
+            if row and row[0] in ('main','dev'):
+                return row[0]
+    except sqlite3.OperationalError:
+        pass
+    return fallback
+
+
 def loop(root,once=False):
     branch='main'
     allowed_origin=''
@@ -138,8 +167,10 @@ def loop(root,once=False):
     if not branch or not all(ch.isalnum() or ch in '-_/' for ch in branch):
         raise RuntimeError('GIT_BRANCH invalide')
     state_write(root,'Service de maintenance actif',branch=branch)
+    fallback=branch
     last_auto_check=0
     while True:
+        branch=selected_branch(root,fallback)
         try: heartbeat(root)
         except OSError: pass
         # Periodic, passive check: fetch only the pinned origin. Never install
@@ -160,12 +191,13 @@ def loop(root,once=False):
                 con.commit()
                 if changed.rowcount:
                     try:
+                        branch=selected_branch(root,fallback)
                         message=process(root,row['action'],branch,allowed_origin)
                         status='success'
                     except Exception as exc:
                         status='failed'
                         message=str(exc)[:1000]
-                        state_write(root,'Dernière opération en échec',error=message)
+                        state_write(root,'Dernière opération en échec',branch=branch,error=message)
                     con.execute('UPDATE updates SET status=?,message=?,finished_at=? WHERE id=?',(status,message,now(),row['id']))
                     con.commit()
             con.close()

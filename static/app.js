@@ -1035,7 +1035,7 @@ function updates(){
   +'<button class="btn" data-action="update-request" data-value="preflight">◫ Tester la mise à jour (simulation)</button>'
   +'<button class="btn primary" data-action="update-request" data-value="apply">⇣ Installer la version Git disponible</button>'
   +'<button class="btn" data-action="refresh-updates">↻ Rafraîchir</button></div>'
-  +'<div class="notice">Les vérifications sont effectuées par <code>ops/update-worker.py</code> sur l’hôte, avec <code>GIT_ALLOWED_ORIGIN</code> et <code>GIT_BRANCH</code>. La date affichée est la date du dernier commit de la branche suivie, pas nécessairement une date de release. Le bouton « Tester la mise à jour » vérifie Git, Docker Compose et la sauvegarde sans modifier la version. Les releases GitHub sont créées automatiquement par la CI lors de l’envoi d’un tag `vX.Y.Z` ou `vX.Y.Z-rcN`. Un correctif en recette sur une autre branche ne doit pas être annoncé comme « à jour sur main ». Installation toujours sur validation manuelle.</div></div>'
+  +'<div class="notice">Les vérifications sont effectuées par <code>ops/update-worker.py</code> sur l’hôte, avec une origine Git épinglée sur l’hôte et le canal choisi dans cette console. La date affichée est la date du dernier commit de la branche suivie, pas nécessairement une date de release. Le bouton « Tester la mise à jour » vérifie Git, Docker Compose et la sauvegarde sans modifier la version. Les releases GitHub sont créées automatiquement par la CI lors de l’envoi d’un tag `vX.Y.Z` ou `vX.Y.Z-rcN`. Un correctif en recette sur une autre branche ne doit pas être annoncé comme « à jour sur main ». Installation toujours sur validation manuelle.</div></div>'
   +'<div class="panel"><div class="panel-title"><h2>Historique des opérations Git</h2></div><div id="updateStatus">Chargement…</div></div>';
 }
 function renderUpdateVersion(data){
@@ -1048,17 +1048,19 @@ function renderUpdateVersion(data){
  const matchingInstall=!w.current_version||w.current_version===installed;
  const known=typeof w.available==='boolean'&&!!w.latest&&!!w.current&&fresh
              &&matchingBranch&&matchingInstall;
- const branch=w.branch||data.git_branch||'non définie';
+ const branch=data.git_branch||'main';
+ const busy=(data.requests||[]).some(r=>['queued','running'].includes(r.status));
  let status,css;
- if(!known){status='Vérification indisponible';css='warning'}
+ if(w.blocked&&matchingBranch){status='Installation bloquée : canal en retard ou divergent';css='warning'}
+ else if(!known){status='Vérification indisponible';css='warning'}
  else if(w.available){status='Nouvelle version disponible';css='warning'}
  else{status='À jour sur la branche suivie';css='success'}
  const checked=w.checked_at?dt(w.checked_at):'jamais vérifié';
- return '<div class="version-comparison"><div class="version-entry"><span>Version installée</span>'
+ return '<div class="tool-row"><label class="field"><span>Canal de mise à jour</span><select id="updateChannel" '+(busy?'disabled':'')+'><option value="main" '+(branch==='main'?'selected':'')+'>Production (main)</option><option value="dev" '+(branch==='dev'?'selected':'')+'>Développement (dev)</option></select></label><button class="btn" data-action="update-channel" '+(busy?'disabled':'')+'>Enregistrer le canal</button></div><p class="hint">Le changement de canal ne déploie rien. Les retours arrière sont bloqués.</p><div class="version-comparison"><div class="version-entry"><span>Version installée</span>'
   +'<strong>'+e(installed)+'</strong><small>Depuis le conteneur en cours</small></div>'
   +'<div class="version-entry"><span>Version distante</span>'
-  +'<strong>'+e(w.latest_version||'non vérifiée')+'</strong>'
-  +'<small>'+e(w.latest_date&&Number.isFinite(Date.parse(w.latest_date))
+  +'<strong>'+e(matchingBranch?(w.latest_version||'non vérifiée'):'non vérifiée')+'</strong>'
+  +'<small>'+e(matchingBranch&&w.latest_date&&Number.isFinite(Date.parse(w.latest_date))
      ?new Date(w.latest_date).toLocaleString('fr-FR',{dateStyle:'medium',timeStyle:'short'}):'Date inconnue')+'</small></div></div>'
   +'<div class="tool-row"><span class="status '+e(css)+'">'+e(status)+'</span>'
   +(known&&w.available?'<span class="hint">'+e(w.commits_behind||'?')+' commit(s) disponibles</span>':'')+'</div>'
@@ -1066,7 +1068,7 @@ function renderUpdateVersion(data){
   +'<p class="hint">'+e(w.message||'Le service de maintenance hôte n’a pas encore effectué de vérification')+'</p>'
  +'<p class="hint">Service de maintenance : <strong>'+e(serviceOnline?'En ligne (sur l’hôte)':'Hors ligne ou non configuré')+'</strong></p>'
  +(w.preflight_ok===true?'<div class="notice">Simulation réussie'+(w.preflight_at?' le '+e(dt(w.preflight_at)):'')+' ; aucune installation effectuée. Cette vérification est indépendante des futurs tests fonctionnels.</div>':'')
-  +(!matchingBranch&&w.branch?'<div class="notice error">Le service surveille une branche différente de GIT_BRANCH. Vérification non fiable.</div>':'')
+  +(!matchingBranch&&w.branch?'<div class="notice error">Le canal a changé : une nouvelle vérification est nécessaire.</div>':'')
   +(!matchingInstall?'<div class="notice error">Le commit local ne correspond pas à la version exécutée dans le conteneur. Reconstruire et vérifier le déploiement.</div>':'')
   +(!fresh&&w.checked_at?'<div class="notice error">Dernière vérification trop ancienne : relancer un contrôle Git.</div>':'')
   +(w.error?'<div class="notice error">'+e(w.error)+'</div>':'');
@@ -2261,7 +2263,11 @@ async function handleClick(ev){const b=ev.target.closest('[data-action], [data-p
  if(a==='run-reset'){Object.assign(runFilters,{q:'',status:'',trigger:'',sort:'date_desc',archive:'current',page:1})}
  else{for(const key of ['q','status','trigger','sort','archive','page_size']){const el=document.querySelector('[name="run_'+key+'"]');if(el)runFilters[key]=key==='page_size'?Number(el.value):el.value}runFilters.page=1;localStorage.setItem(runPreferencesKey(),String(runFilters.page_size))}
  await loadRunPage();return
- }if(a==='run-prev'||a==='run-next'){runFilters.page=Math.max(1,Math.min(runPage.pages,runPage.page+(a==='run-next'?1:-1)));await loadRunPage();return}if(a==='refresh'){await refresh();return}if(a==='update-request'){
+ }if(a==='run-prev'||a==='run-next'){runFilters.page=Math.max(1,Math.min(runPage.pages,runPage.page+(a==='run-next'?1:-1)));await loadRunPage();return}if(a==='refresh'){await refresh();return }if(a==='update-channel'){
+  const branch=$('#updateChannel').value;
+  if(!confirm('Suivre le canal '+(branch==='main'?'Production':'Développement')+' ? Aucun déploiement automatique.'))return;
+  await api('/updates/channel','PUT',{branch});toast('Canal enregistré ; vérification demandée');await hydrateAdmins();return;
+ }if(a==='update-request'){
   if(b.dataset.value==='apply'&&!confirm('Installer le dernier commit de la branche Git AUTORISÉE puis redémarrer les services ? Une sauvegarde SQLite est créée mais toutes les migrations ne sont pas nécessairement réversibles.'))return;
   await api('/updates/request','POST',{action:b.dataset.value});
   toast(b.dataset.value==='preflight'?'Simulation demandée : aucune installation ne sera effectuée':'Demande envoyée au service de maintenance');
