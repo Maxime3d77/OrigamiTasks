@@ -62,3 +62,12 @@ def test_live_api_requires_run_view_permission(monkeypatch):
         finish()
         with db.session() as con:
             con.execute('DELETE FROM runs WHERE id=?',(run_id,))
+
+
+def test_legacy_step_without_name():
+    append, finish = live_logs.begin(42, {'id': 'legacy', 'type': 'ssh'}, 1)
+    try:
+        append(b'output')
+        assert live_logs.snapshot(42)['name'] == 'legacy'
+    finally:
+        finish()

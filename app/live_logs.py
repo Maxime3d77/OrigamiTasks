@@ -9,7 +9,7 @@ LIVE_BYTES = 128 * 1024
 def begin(run_id, step, attempt):
     token = object()
     with LOCK:
-        ACTIVE[run_id] = (token, dict(step_id=step['id'], name=step['name'], attempt=attempt), bytearray())
+        ACTIVE[run_id] = (token, dict(step_id=step['id'], name=step.get('name') or step['id'], attempt=attempt), bytearray())
     def append(data):
         if not data:
             return
