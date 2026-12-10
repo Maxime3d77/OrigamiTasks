@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/Maxime3d77/OrigamiTasks/actions/workflows/ci.yml/badge.svg)](https://github.com/Maxime3d77/OrigamiTasks/actions/workflows/ci.yml)
 
-**OrigamiTasks v0.3.71-rc1** est un ordonnanceur auto-hébergé de workflows Windows et Linux.
+**OrigamiTasks** est un ordonnanceur auto-hébergé de workflows Windows et Linux.
 Son périmètre : planification CRON, exécutions manuelles/webhook et dépendances entre workflows, tâches SSH/Windows,
 branches conditionnelles, agents, journal d'exécution, coffre de secrets, LDAP/AD,
 notifications, transformations JSON/CSV et intégrations API, notamment Proxmox VE.
@@ -22,6 +22,48 @@ La transition depuis les anciennes versions ne supprime **ni les données SQLite
 historiques**, ni les VM ou volumes LVM existants. L'ancien service PRA est arrêté
 lors des mises à jour des agents Linux. Les disques de recette éventuels doivent
 être évalués séparément avant toute suppression sur Proxmox.
+
+## Installation rapide (Linux + Docker Compose)
+
+Prérequis : Git, Python 3, Docker Engine avec Compose v2, systemd et un reverse proxy HTTPS.
+Depuis un serveur Linux, installer dans `/opt/OrigamiTasks` :
+
+```bash
+sudo git clone https://github.com/Maxime3d77/OrigamiTasks.git /opt/OrigamiTasks
+cd /opt/OrigamiTasks
+sudo bash ops/bootstrap.sh
+sudo docker compose up -d --build
+curl -fsS http://127.0.0.1:8080/api/health
+```
+
+Conserver le mot de passe initial du compte `admin` et la clé du coffre dans un emplacement protégé.
+Configurer le [reverse proxy HTTPS](docs/site/installation.fr.md#exemple-de-reverse-proxy-nginx) avant la première connexion.
+Le port HTTP reste limité à la boucle locale ; le port peut être défini dans `.env` avant le démarrage.
+
+### Activer les mises à jour depuis la console
+
+```bash
+cd /opt/OrigamiTasks
+sudo bash ops/install-updater.sh
+```
+
+Ce script épingle l’origine officielle et installe ou actualise le service systemd
+`origamitasks-update.service`. Il conserve les autres paramètres et les secrets.
+Dans **Administration → Mises à jour**, choisir **Production (main)** ou
+**Développement (dev)**, enregistrer le canal, vérifier, simuler puis installer
+manuellement. Le choix est conservé en base, sans modifier `.env`.
+Un retour arrière ou une divergence Git bloque l’installation.
+L’accès administrateur à cette fonction est privilégié : protéger les comptes et les sauvegardes.
+
+Pour une installation de recette, cloner avec `--branch dev` et définir
+initialement `GIT_BRANCH=dev` avant le premier démarrage, ou choisir le canal
+dans la console après installation. Sur une installation existante, mettre
+d’abord à niveau le code et redémarrer le service hôte.
+
+```bash
+sudo systemctl status origamitasks-update.service --no-pager
+sudo journalctl -u origamitasks-update.service -n 50 --no-pager
+```
 
 ## Documentation — English / Français
 

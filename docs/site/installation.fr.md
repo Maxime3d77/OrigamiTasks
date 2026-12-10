@@ -12,14 +12,25 @@
 ```bash
 sudo apt update
 # Installer Docker Engine et le plugin Docker Compose depuis un dépôt de confiance.
-git clone https://github.com/Maxime3d77/OrigamiTasks.git
-cd OrigamiTasks
+sudo git clone https://github.com/Maxime3d77/OrigamiTasks.git /opt/OrigamiTasks
+cd /opt/OrigamiTasks
 sudo bash ops/bootstrap.sh
 sudo docker compose up -d --build
 curl -fsS http://127.0.0.1:8080/api/health
 ```
 
 Le script `bootstrap.sh` crée `.env`, un mot de passe admin aléatoire et une clé Fernet `VAULT_KEY`. Conserver ces secrets dans un **coffre de mots de passe hors serveur**, jamais dans Git. Vérifier `.env` avant lancement. Compose n'expose HTTP que sur la boucle locale.
+
+## Activer les mises à jour web
+
+Après le premier démarrage, installer le service hôte (Linux avec systemd) :
+
+```bash
+sudo bash ops/install-updater.sh
+sudo systemctl status origamitasks-update.service --no-pager
+```
+
+Le script configure l’origine Git officielle et installe le worker. Dans **Administration → Mises à jour**, choisir Production (main) ou Développement (dev), enregistrer, vérifier, simuler et installer manuellement. Aucun changement de `.env` pour changer de canal. Les retours arrière sont bloqués.
 
 ## Exemple de reverse proxy Nginx
 

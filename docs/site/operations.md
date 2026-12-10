@@ -5,14 +5,14 @@
 ```bash
 curl -fsS http://127.0.0.1:8080/api/health
 docker compose ps
-docker compose logs --tail=200 -f app
+docker compose logs --tail=200 -f origamitasks
 ```
 
 Observe job history and audit records in the UI. Keep the API on one instance: current SQLite queue and in-process scheduler do **not** support horizontal multi-instance scheduling.
 
 ## Update from Git (UI)
 
-The **Updates** page sends `check` or `apply` requests to the database; it does not run Git inside the API container. A separately installed `ops/update-worker.py` on the host performs tightly scoped Git operations. Read `ops/origamitasks-updater.service`, set `GIT_ALLOWED_ORIGIN` and an approved branch, then test in staging.
+The **Updates** page sends `check` or `apply` requests to the database; it does not run Git inside the API container. A separately installed `ops/update-worker.py` on the host performs tightly scoped Git operations. Install with `sudo bash ops/install-updater.sh` from `/opt/OrigamiTasks`, select Production (main) or Development (dev) in the UI, then test in staging.
 
 **Safe release checklist:** protected Git branch, reviewed commit, CI green, backup of database and `.env`/Vault key, check update, apply to pre-production, test, then production. Avoid automatic updates of arbitrary untrusted refs or workflows without approval.
 
@@ -46,7 +46,7 @@ Monitor API health, container restarts, filesystem space, failed jobs, oldest qu
 
 GitHub Actions .github/workflows/release.yml automatically publishes a **prerelease** from a vX.Y.Z-rcN tag, or a **stable release** from a vX.Y.Z tag, after verifying the version and passing Python/JavaScript and strict bilingual documentation checks. Release tags are explicitly created against reviewed commits; regular pushes publish nothing.
 
-Install the separate privileged host update worker using ops/origamitasks-updater.service, configured for /opt/OrigamiTasks. Docker access is highly privileged and must be restricted to authorized administrators. Pin GIT_ALLOWED_ORIGIN to the exact git remote get-url origin and GIT_BRANCH to the tracked deployment branch. The Updates page exposes the worker heartbeat.
+On the Docker host, `sudo bash ops/install-updater.sh` installs `origamitasks-update.service`. Docker access is highly privileged and must be restricted to authorized administrators. The official Git origin is pinned; the channel is persisted in SQLite and GIT_BRANCH is only the initial default. The Updates page exposes the worker heartbeat. A behind or divergent channel cannot be installed.
 
 The « Test update (dry run) » button validates the pinned Git origin, fast-forward ancestry, Docker Compose configuration and writable data directory **without merging, installing or restarting**. This does not prove that a real upgrade will succeed or that schema migrations can be rolled back. Keep backups and perform a separate real-world test.
 

@@ -12,14 +12,25 @@
 ```bash
 sudo apt update
 # Install Docker Engine and Docker Compose plugin from your trusted repository.
-git clone https://github.com/Maxime3d77/OrigamiTasks.git
-cd OrigamiTasks
+sudo git clone https://github.com/Maxime3d77/OrigamiTasks.git /opt/OrigamiTasks
+cd /opt/OrigamiTasks
 sudo bash ops/bootstrap.sh
 sudo docker compose up -d --build
 curl -fsS http://127.0.0.1:8080/api/health
 ```
 
 `bootstrap.sh` creates `.env`, a random admin password and a Fernet `VAULT_KEY`. Store the secrets in an **offline password manager**; neither belongs in Git. Inspect `.env` before deploying. Compose binds HTTP to loopback, not a public interface.
+
+## Enable browser updates
+
+After first startup, install the host service (Linux with systemd):
+
+```bash
+sudo bash ops/install-updater.sh
+sudo systemctl status origamitasks-update.service --no-pager
+```
+
+The script pins the official Git origin and installs the worker. In **Administration → Updates**, choose Production (main) or Development (dev), save, check, simulate and manually apply. No `.env` edit is needed to change channels. Downgrades are blocked.
 
 ## HTTPS example: Nginx
 

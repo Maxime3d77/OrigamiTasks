@@ -5,14 +5,14 @@
 ```bash
 curl -fsS http://127.0.0.1:8080/api/health
 docker compose ps
-docker compose logs --tail=200 -f app
+docker compose logs --tail=200 -f origamitasks
 ```
 
 Consulter l'historique et l'audit dans l'interface. Conserver **une seule instance API** : le scheduler mémoire et la file SQLite ne supportent pas une architecture HA multi-instances.
 
 ## Mise à jour Git depuis le web
 
-L'écran **Mises à jour** envoie une demande `check` ou `apply` enregistrée en base ; aucun `git pull` n'est lancé dans le conteneur API. Le service hôte indépendant `ops/update-worker.py` réalise les opérations Git limitées. Examiner `ops/origamitasks-updater.service`, définir `GIT_ALLOWED_ORIGIN` et la branche autorisée, et tester en préproduction.
+L'écran **Mises à jour** envoie une demande `check` ou `apply` enregistrée en base ; aucun `git pull` n'est lancé dans le conteneur API. Le service hôte indépendant `ops/update-worker.py` réalise les opérations Git limitées. Installer le service avec `sudo bash ops/install-updater.sh` depuis `/opt/OrigamiTasks`, puis choisir le canal Production (main) ou Développement (dev) dans la console. Tester en préproduction.
 
 **Recette :** branche Git protégée, commit relu, CI verte, sauvegarde de la base et du `.env`/clé de coffre, vérification, application en PP, tests et déploiement en PROD. Pas de mise à jour automatique d'une référence inconnue ou de workflows sans approbation.
 
@@ -46,7 +46,7 @@ Contrôler API health, redémarrages, espace disque, échecs, ancienneté des ru
 
 Le workflow GitHub Actions .github/workflows/release.yml crée automatiquement une **prérelease** pour un tag vX.Y.Z-rcN, ou une **release stable** pour un tag vX.Y.Z, après vérification stricte de la version, tests Python/JavaScript et documentation EN/FR. Le tag doit être poussé explicitement sur un commit révisé ; les commits ordinaires ne créent aucune release.
 
-Sur l'hôte Docker, installer le service séparé ops/origamitasks-updater.service, adapté au chemin /opt/OrigamiTasks. Il utilise un accès privilégié à Docker et au dépôt Git ; n'exposer cette fonction qu'aux administrateurs autorisés. Définir GIT_ALLOWED_ORIGIN à la valeur exacte de git remote get-url origin et GIT_BRANCH à la branche de déploiement choisie. La page Mises à jour affiche le heartbeat du worker.
+Sur l’hôte Docker, `sudo bash ops/install-updater.sh` installe le service `origamitasks-update.service`. Il utilise un accès privilégié à Docker et au dépôt Git ; réserver cette fonction aux administrateurs autorisés. L’origine est épinglée à l’URL officielle. Le canal est enregistré en SQLite ; GIT_BRANCH ne sert que de valeur initiale. La page Mises à jour affiche le heartbeat du worker. Un canal en retard ou divergent ne peut pas être installé.
 
 Le bouton « Tester la mise à jour (simulation) » vérifie la source Git épinglée, le fast-forward, la configuration Docker Compose et l'accès au répertoire de données **sans merger, installer ni redémarrer**. Cette simulation ne garantit ni le succès d'une mise à jour réelle, ni la possibilité de revenir en arrière après migration de schéma. La sauvegarde et la recette restent nécessaires.
 
