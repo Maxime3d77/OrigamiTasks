@@ -191,22 +191,44 @@ def require(request, role=None, mutate=False):
     return u
 
 
+JOB_PERMISSIONS=('view','run','edit','logs','cancel')
+
+
+def effective_acl(acl):
+    if isinstance(acl,str):
+        acl=json.loads(acl)
+    acl=acl or {}
+    result={k:list(acl.get(k,[])) for k in ('view','run','edit','user_view','user_run','user_edit')}
+    # Preserve legacy implied access until an administrator explicitly saves
+    # the separate permissions. An explicit empty list means no grant.
+    for prefix in ('','user_'):
+        for action,legacy in (('logs',('view','run','edit')),('cancel',('run','edit'))):
+            key=prefix+action
+            result[key]=list(acl[key]) if key in acl else list(dict.fromkeys(v for k in legacy for v in result[prefix+k]))
+    return result
+
+
 def can_job(user, job, action='view'):
-    if user['role'] == 'admin':
+    if user['role']=='admin':
         return True
-    if action in ('run', 'edit') and user['role'] == 'viewer':
+    if action not in JOB_PERMISSIONS or user['role'] not in ('viewer','operator'):
         return False
-    acl = job.get('acl_json') or {}
-    if isinstance(acl, str):
-        acl = json.loads(acl)
-    groups = {g.lower() for g in user.get('groups_json', [])}
-    levels = {'view': 1, 'run': 2, 'edit': 3}
-    for perm, min_level in [('view',1), ('run',2), ('edit',3)]:
-        if levels[perm] < levels[action]:
-            continue
-        if groups.intersection({g.lower() for g in acl.get(perm, [])}):
-            return True
-    return False
+    if action in ('run','edit','cancel') and user['role']!='operator':
+        return False
+    acl=effective_acl(job.get('acl_json'))
+    groups={g.lower() for g in user.get('groups_json',[])}
+    uid=str(user.get('id',''))
+    def granted(perm):
+        return bool(groups.intersection(g.lower() for g in acl[perm])) or (bool(uid) and uid in acl['user_'+perm])
+    if action=='view':
+        return any(granted(p) for p in JOB_PERMISSIONS)
+    if action=='run':
+        return granted('run') or granted('edit')
+    return granted(action)
+
+
+def job_permissions(user, job):
+    return {action:can_job(user,job,action) for action in JOB_PERMISSIONS}
 
 
 def present_user(user):

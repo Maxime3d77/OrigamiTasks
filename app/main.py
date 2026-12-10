@@ -414,8 +414,16 @@ def validate_job(payload):
             if value and value not in ids|{'END','FAIL'}:
                 raise HTTPException(422,f'Branche {edge} : étape inconnue {value}')
     acl = payload.get('acl_json',{})
-    if not isinstance(acl,dict) or any(not isinstance(acl.get(x,[]),list) or len(acl.get(x,[]))>50 for x in ('view','run','edit')):
+    acl_keys=set(security.JOB_PERMISSIONS)|{'user_'+p for p in security.JOB_PERMISSIONS}
+    if not isinstance(acl,dict) or set(acl)-acl_keys or any(
+        not isinstance(values,list) or len(values)>100 or any(
+            not isinstance(v,str) or not v.strip() or len(v)>120 for v in values
+        ) for values in acl.values()
+    ):
         raise HTTPException(422,'ACL invalides')
+    for key,values in acl.items():
+        if key.startswith('user_') and any(not re.fullmatch(r'[1-9][0-9]{0,17}',v) for v in values):
+            raise HTTPException(422,'Identifiant utilisateur ACL invalide')
     schedule = payload.get('schedule_json',{})
     if not isinstance(schedule,dict):
         raise HTTPException(422,'Planification invalide')
@@ -456,7 +464,7 @@ def validate_job(payload):
         'description':str(payload.get('description',''))[:2000],
         'folder':folder,
         'tags_json':json.dumps([str(x).strip()[:40] for x in payload.get('tags_json',[]) if str(x).strip()][:20],ensure_ascii=False),
-        'acl_json':json.dumps({k:[str(g).strip().lower()[:120] for g in acl.get(k,[]) if str(g).strip()] for k in ('view','run','edit')},ensure_ascii=False),
+        'acl_json':json.dumps({k:list(dict.fromkeys(g.strip().lower() for g in values)) for k,values in acl.items()},ensure_ascii=False),
         'steps_json':json.dumps(steps,ensure_ascii=False),
         'schedule_json':json.dumps(schedule,ensure_ascii=False),
         'notification_json':json.dumps(notice,ensure_ascii=False),
@@ -900,7 +908,7 @@ def list_jobs(request: Request):
     with db.session() as con:
         rows=con.execute('SELECT * FROM jobs ORDER BY updated_at DESC,id DESC').fetchall()
     jobs=[db.obj(row,'tags_json','acl_json','steps_json','schedule_json','notification_json') for row in rows]
-    return {'items':[dict(j,permissions={'view':True,'run':security.can_job(user,j,'run'),'edit':security.can_job(user,j,'edit')}) for j in jobs if security.can_job(user,j,'view')]}
+    return {'items':[dict(j,permissions=security.job_permissions(user,j)) for j in jobs if security.can_job(user,j,'view')]}
 
 
 @app.get('/api/jobs/{job_id}')
@@ -952,6 +960,11 @@ def update_job(job_id: int,payload:dict[str,Any],request: Request):
         if user['role'] != 'admin':
             if any(s.get('type') in ('proxmox','agent','directory') for s in old['steps_json']+payload['steps_json']):
                 raise HTTPException(403,'Seul un administrateur peut modifier les étapes Proxmox')
+            # Executable definitions are privileged even without explicit vault
+            # credentials (local scripts, agents, file access, API defaults).
+            # Only administrators can change them or their automatic triggers.
+            if json.loads(fields['steps_json'])!=old['steps_json'] or new_schedule!=old['schedule_json'] or fields['enabled']!=old['enabled']:
+                raise HTTPException(403,'Modification des étapes ou de la planification réservée aux administrateurs')
             fields['acl_json']=json.dumps(old['acl_json'],ensure_ascii=False)
             fields['notification_json']=json.dumps(old.get('notification_json') or {},ensure_ascii=False)
             existing_creds={step['id']:str(step.get('config',{}).get('credential_id') or '') for step in old['steps_json']}
@@ -1203,7 +1216,15 @@ def list_runs(request:Request, page:int=1, page_size:int=200, status:str='', tri
         pages=max(1,(total+page_size-1)//page_size)
         page=min(page,pages)
         rows=con.execute('SELECT id,job_id,job_name,status,trigger,requested_by,queued_at,started_at,finished_at,error,notification_status,notification_error,archived_at FROM runs'+clause+' ORDER BY '+orders[sort]+' LIMIT ? OFFSET ?',params+[page_size,(page-1)*page_size]).fetchall()
-    return {'items':[dict(r) for r in rows], 'total':total, 'page':page, 'page_size':page_size, 'pages':pages}
+        log_ids={r['id'] for r in con.execute('SELECT id,acl_json FROM jobs') if security.can_job(user,db.obj(r,'acl_json'),'logs')} if user['role']!='admin' else set()
+        items=[]
+        for row in rows:
+            item=dict(row)
+            if user['role']!='admin' and item['job_id'] not in log_ids:
+                item['error']=''
+                item['notification_error']=''
+            items.append(item)
+    return {'items':items, 'total':total, 'page':page, 'page_size':page_size, 'pages':pages}
 
 
 @app.post('/api/admin/runs/archive')
@@ -1241,7 +1262,7 @@ def read_run(run_id:int,request:Request, preview:bool=False):
         run=con.execute('SELECT id,job_id,job_name,status,trigger,requested_by,queued_at,started_at,finished_at,error,notification_status,notification_error,archived_at FROM runs WHERE id=?',(run_id,)).fetchone()
         if not run: raise HTTPException(404,'Exécution introuvable')
         job=con.execute('SELECT id,acl_json FROM jobs WHERE id=?',(run['job_id'],)).fetchone()
-        if user['role']!='admin' and not selfservice.can_view_log(con,run_id,user) and (not job or not security.can_job(user,db.obj(job,'acl_json'),'view')):
+        if user['role']!='admin' and not selfservice.can_view_log(con,run_id,user) and (not job or not security.can_job(user,db.obj(job,'acl_json'),'logs')):
             raise HTTPException(403,'Accès refusé')
         steps=con.execute('SELECT id,step_id,name,type,status,attempt,exit_code,output,started_at,finished_at FROM step_runs WHERE run_id=? ORDER BY id',(run_id,)).fetchall()
         portal_owned=bool(selfservice.owned(con,run_id,user))
@@ -1267,7 +1288,7 @@ def cancel_run(run_id:int,request:Request):
         run=con.execute('SELECT job_id,status FROM runs WHERE id=?',(run_id,)).fetchone()
         if not run: raise HTTPException(404,'Exécution introuvable')
         job=con.execute('SELECT id,acl_json FROM jobs WHERE id=?',(run['job_id'],)).fetchone()
-        if user['role']!='admin' and not selfservice.owned(con,run_id,user) and (not job or not security.can_job(user,db.obj(job,'acl_json'),'run')):
+        if user['role']!='admin' and not selfservice.owned(con,run_id,user) and (not job or not security.can_job(user,db.obj(job,'acl_json'),'cancel')):
             raise HTTPException(403,'Arrêt non autorisé')
         status=run['status']
         if status=='queued':
@@ -1290,7 +1311,7 @@ def read_live_run(run_id:int,request:Request):
         run=con.execute('SELECT job_id,status FROM runs WHERE id=?',(run_id,)).fetchone()
         if not run: raise HTTPException(404,'Exécution introuvable')
         job=con.execute('SELECT id,acl_json FROM jobs WHERE id=?',(run['job_id'],)).fetchone()
-        if user['role']!='admin' and not selfservice.can_view_log(con,run_id,user) and (not job or not security.can_job(user,db.obj(job,'acl_json'),'view')):
+        if user['role']!='admin' and not selfservice.can_view_log(con,run_id,user) and (not job or not security.can_job(user,db.obj(job,'acl_json'),'logs')):
             raise HTTPException(403,'Accès refusé')
     return {'status':run['status'],'active':live_logs.snapshot(run_id) if run['status'] in ('running','cancelling') else None}
 
@@ -1302,7 +1323,7 @@ def download_step_log(run_id:int,step_run_id:int,request:Request, inline:bool=Fa
         run=con.execute('SELECT job_id FROM runs WHERE id=?',(run_id,)).fetchone()
         if not run: raise HTTPException(404,'Exécution introuvable')
         job=con.execute('SELECT id,acl_json FROM jobs WHERE id=?',(run['job_id'],)).fetchone()
-        if user['role']!='admin' and not selfservice.can_view_log(con,run_id,user) and (not job or not security.can_job(user,db.obj(job,'acl_json'),'view')):
+        if user['role']!='admin' and not selfservice.can_view_log(con,run_id,user) and (not job or not security.can_job(user,db.obj(job,'acl_json'),'logs')):
             raise HTTPException(403,'Accès refusé')
         step=con.execute('SELECT output FROM step_runs WHERE run_id=? AND id=?',(run_id,step_run_id)).fetchone()
         if not step: raise HTTPException(404,'Journal introuvable')

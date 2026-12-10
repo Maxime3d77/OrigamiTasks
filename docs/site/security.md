@@ -54,3 +54,6 @@ LDAP upload accepts only **public CA certificates** in PEM or DER with restricte
 
 Prefer installing the **issuing public CA** instead of a server-leaf certificate. A CRT file may contain the LDAP server leaf rather than a CA. For exceptional troubleshooting only, a host administrator can set ALLOW_INSECURE_LDAP_TLS=true in .env and restart the container, then explicitly check and save the LDAP certificate-verification bypass under Administration → LDAP. **Warning:** transport remains encrypted, but the remote LDAP server is not authenticated: an active network attacker may intercept directory credentials. This exception also affects LDAP login, tests and directory workflows. Disable it as soon as the proper CA is installed.
 
+
+### Workflow permissions
+Administrators bypass workflow ACLs. Operators and viewers require an explicit group or individual user-ID grant. Reading, running, editing metadata, viewing logs and cancellation are configurable; editing implies execution, and any grant allows workflow visibility. Existing group ACLs keep their implicit log and cancellation permissions until an administrator saves explicit permissions. Executable steps, schedules and activation are administrator-only, as are vault access and ACL changes. Portal form permissions remain independent.
