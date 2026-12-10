@@ -70,7 +70,7 @@ def run_graph(steps, run_id, step_exec=executor.execute, variables=None, job_id=
             start = db.now()
             live_finish = None
             attempt_ctx = ctx
-            if step.get('type')=='ansible':
+            if step.get('type') in ('ansible','ssh'):
                 live_append,live_finish=live_logs.begin(run_id,step,attempt)
                 attempt_ctx=dict(ctx,live_log=live_append)
             try:
@@ -102,7 +102,7 @@ def run_graph(steps, run_id, step_exec=executor.execute, variables=None, job_id=
             if name and len(name) <= 64:
                 ctx['variables'][name] = executor.expand(step.get('config',{}).get('value',''),ctx)
         # Keep template substitutions small; full console output lives in step_runs.
-        if step.get('type')=='ansible':
+        if step.get('type') in ('ansible','ssh'):
             result=dict(result,output=console_logs.limit_text(result.get('output',''),config.MAX_LOG_BYTES))
         ctx['steps'][current] = result
         ctx['last'] = result
@@ -117,7 +117,7 @@ def record_step(run_id, step, status, exit_code, output, attempt=1, started_at=N
     with db.session() as con:
         con.execute('INSERT INTO step_runs (run_id,step_id,name,type,status,exit_code,output,attempt,started_at,finished_at) '
                     'VALUES (?,?,?,?,?,?,?,?,?,?)',
-                    (run_id,step['id'],step['name'],step['type'],status,exit_code,(console_logs.limit_text(output,config.MAX_ANSIBLE_LOG_BYTES) if step['type']=='ansible' else str(output)[:config.MAX_LOG_BYTES]),attempt,started_at or db.now(),db.now()))
+                    (run_id,step['id'],step['name'],step['type'],status,exit_code,(console_logs.limit_text(output,config.MAX_ANSIBLE_LOG_BYTES) if step['type'] in ('ansible','ssh') else str(output)[:config.MAX_LOG_BYTES]),attempt,started_at or db.now(),db.now()))
 
 
 def enqueue(job, trigger, actor, variables=None):

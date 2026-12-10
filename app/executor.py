@@ -169,17 +169,18 @@ def _ssh(command, opts, cred, timeout):
         if command is None:
             return client, None
         cancel=opts.get('_cancel_check')
-        controlled=opts.get('_ansible_console') is True and callable(cancel)
+        ssh_console=opts.get('_ssh_console') is True
+        ansible_console=opts.get('_ansible_console') is True
+        controlled=(ansible_console or (ssh_console and opts.get('platform')!='windows')) and callable(cancel)
         if callable(cancel) and cancel():
             raise StepError('Annulation avant lancement de la commande',code=130)
         if controlled:
-            command=cancellation.remote_command(command)
+            command=cancellation.ssh_remote_command(command) if ssh_console else cancellation.remote_command(command)
         stdin, stdout, stderr = client.exec_command(command, timeout=timeout)
         # Paramiko ChannelFile.read may block when output is huge; use a polling loop.
         ch = stdout.channel
-        # Ansible can emit megabytes. Keep its tail and merge SSH streams in
-        # observed read order; ordinary SSH retains its legacy output semantics.
-        extended = opts.get('_ansible_console') is True
+        # Merge streams in observed read order, with bounded redacted capture.
+        extended = ansible_console or ssh_console
         capture = console_logs.ConsoleCapture(config.MAX_ANSIBLE_LOG_BYTES)
         publish=opts.get('_live_log') if extended else None
         redactors=[live_logs.StreamRedactor(cred),live_logs.StreamRedactor(cred)] if extended else []
@@ -198,6 +199,11 @@ def _ssh(command, opts, cred, timeout):
         last_cancel_check=0.0
         while not ch.exit_status_ready() or ch.recv_ready() or ch.recv_stderr_ready():
             now=time.monotonic()
+            if ssh_console and not controlled and callable(cancel) and cancel():
+                flush()
+                ch.close()
+                message='Arrêt SSH demandé : canal fermé, arrêt distant non confirmé'
+                raise StepError(message,output=scrub(capture.text()+'\n'+message,cred,config.MAX_ANSIBLE_LOG_BYTES),code=130)
             if controlled and cancel_sent is None and now-last_cancel_check>=.2:
                 last_cancel_check=now
                 if cancel():
@@ -232,7 +238,10 @@ def _ssh(command, opts, cred, timeout):
         if extended:
             flush()
             if cancel_sent is not None:
-                message='Le runner a confirmé la procédure d’arrêt du groupe Ansible ; vérifier les opérations déjà lancées sur les hôtes' if code==130 else 'Arrêt distant non confirmé (code '+str(code)+') : vérifier le runner'
+                if ssh_console:
+                    message='Arrêt SSH demandé ; vérifier la fin des processus et des opérations distantes (code '+str(code)+')'
+                else:
+                    message='Le runner a confirmé la procédure d’arrêt du groupe Ansible ; vérifier les opérations déjà lancées sur les hôtes' if code==130 else 'Arrêt distant non confirmé (code '+str(code)+') : vérifier le runner'
                 raise StepError(message,output=scrub(capture.text()+'\n'+message,cred,config.MAX_ANSIBLE_LOG_BYTES),code=130)
             return code, capture.text()
         out = b''.join(chunks).decode(errors='replace')
@@ -334,7 +343,7 @@ def execute(step, ctx):
             cmd = f'powershell.exe -NoLogo -NonInteractive -NoProfile -EncodedCommand {base64.b64encode(script.encode("utf-16le")).decode()}'
         else:
             cmd = 'bash -lc ' + shlex.quote(script)
-        code, output = _ssh(cmd, opts, cred, timeout)
+        code, output = _ssh(cmd, dict(opts,_ssh_console=True,_ansible_console=False,_live_log=ctx.get('live_log'),_cancel_check=ctx.get('cancel_check')), cred, timeout)
     elif typ == 'agent':
         try:
             # Keep the engine's current graph step ID for durable remote audit.
@@ -574,4 +583,4 @@ def execute(step, ctx):
         finally: client.close()
     else:
         raise StepError('Type de tâche inconnu : '+str(typ))
-    return {'exit_code': code, 'output': scrub(output, cred, config.MAX_ANSIBLE_LOG_BYTES if typ=='ansible' else None), 'status': 'success' if code == 0 else 'failed'}
+    return {'exit_code': code, 'output': scrub(output, cred, config.MAX_ANSIBLE_LOG_BYTES if typ in ('ansible','ssh') else None), 'status': 'success' if code == 0 else 'failed'}

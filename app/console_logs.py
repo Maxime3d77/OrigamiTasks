@@ -44,4 +44,4 @@ def limit_text(value, budget):
 
 
 def budget_for(kind):
-    return config.MAX_ANSIBLE_LOG_BYTES if kind=='ansible' else config.MAX_LOG_BYTES
+    return config.MAX_ANSIBLE_LOG_BYTES if kind in ('ansible','ssh') else config.MAX_LOG_BYTES

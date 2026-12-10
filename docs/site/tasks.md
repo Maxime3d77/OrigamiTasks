@@ -43,3 +43,5 @@ All writes require **ALLOW_DIRECTORY_WRITES=true**, per-step **approved=true**, 
 ## JSON and CSV tasks
 
 The `data` adapter transforms a literal string or the output of a previous step. To read `items[0].name`, set `action=json_select`, `path=items.0.name` and provide JSON through `input`. Supported actions include `json_pretty`, `csv_to_json`, and `json_to_csv`, with `delimiter` set to `comma`, `semicolon`, or `tab`. CSV requires a header and supports up to 1000 rows and 100 columns. Inputs are capped at 100 KB, and output cannot exceed the configured workflow-log size. The key/index path syntax is intentionally limited; this is **not** a full JSONPath implementation.
+
+SSH and Ansible steps share the live console (last 128 KiB, refreshed every second), ANSI rendering and a downloadable final log bounded to 8 MiB per attempt. SSH cancellation on Linux attempts to stop the command's process group if Python 3 is available; on Windows the SSH channel is closed. Always verify remote operations after cancellation or timeout. Programs may buffer their own output.

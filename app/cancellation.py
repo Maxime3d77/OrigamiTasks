@@ -1,4 +1,4 @@
-"""Stop only the process group created for this Ansible invocation."""
+"""Stop only the process group created for this remote invocation."""
 import shlex
 import time
 
@@ -46,6 +46,12 @@ while True:
 
 def remote_command(command):
     return 'python3 -u -c '+shlex.quote(REMOTE_WRAPPER)+' '+shlex.quote(command)
+
+
+def ssh_remote_command(command):
+    # Older Linux targets may not have Python 3. Preserve normal execution
+    # there, but do not claim remote cancellation was confirmed.
+    return 'if command -v python3 >/dev/null 2>&1; then exec '+remote_command(command)+'; else '+command+'; fi'
 
 
 def elapsed(start):
