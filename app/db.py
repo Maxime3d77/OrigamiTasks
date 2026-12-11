@@ -78,6 +78,10 @@ CREATE TABLE IF NOT EXISTS workflow_versions (
  comment TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL,
  PRIMARY KEY(job_id,revision)
 );
+CREATE TABLE IF NOT EXISTS permission_history (
+ id INTEGER PRIMARY KEY, scope TEXT NOT NULL, target TEXT NOT NULL,
+ actor TEXT NOT NULL, created_at TEXT NOT NULL, changes_json TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS folder_permissions (
  path TEXT PRIMARY KEY, acl_json TEXT NOT NULL DEFAULT '{}'
 );

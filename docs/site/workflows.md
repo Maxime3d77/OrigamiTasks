@@ -116,3 +116,6 @@ The Planning page forecasts enabled time-based workflows over 6 hours to 7 days,
 Administrators can grant additive user or group permissions on folders; descendants inherit them, and empty child grants do not deny parent access. Folder renames preserve folder grants, while deletion removes them. In Users & rights, the permissions simulator evaluates all workflows for a selected stored account, including disabled accounts, global roles, direct and inherited grants. LDAP and SSO groups reflect the last stored identity plus current local memberships, not a live directory query. The simulator never impersonates the account or executes workflows.
 
 Folder permission editing now provides searchable multi-select user and group pickers, named direct grants and read-only inherited grants with their parent path. Only global administrators may move a workflow, because a move can change its inherited access.
+
+### Permission change history
+The Users & rights page records direct folder and workflow ACL edits with actor, timestamp, added and removed principals. This history starts with this release and does not reconstruct older changes or record every indirect access change. Manual run authorization and execution snapshot creation share a database transaction; no caller-supplied variables or credential overrides are accepted by that endpoint.

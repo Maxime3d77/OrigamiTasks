@@ -769,6 +769,24 @@ def list_folders(request:Request):
             'count':counts.get(p,0),'depth':p.count('/')} for p in sorted(paths,key=lambda x:tuple((part.casefold(),part) for part in x.split('/')))]}
 
 
+from . import permission_history
+
+
+@app.get('/api/admin/permission-history')
+def read_permission_history(request:Request,scope:str='',target:str='',page:int=1):
+    security.require(request,role='admin')
+    if scope not in ('','folder','workflow') or len(target)>150 or page<1 or page>100000:
+        raise HTTPException(422,'Filtres invalides')
+    filters=[]; args=[]
+    if scope: filters.append('scope=?');args.append(scope)
+    if target: filters.append('target=?');args.append(target)
+    where=' WHERE '+' AND '.join(filters) if filters else ''
+    with db.session() as con:
+        total=con.execute('SELECT COUNT(*) FROM permission_history'+where,args).fetchone()[0]
+        rows=con.execute('SELECT * FROM permission_history'+where+' ORDER BY id DESC LIMIT 50 OFFSET ?',args+[(page-1)*50]).fetchall()
+    return {'items':[db.obj(r,'changes_json') for r in rows],'page':page,'pages':max(1,(total+49)//50)}
+
+
 @app.get('/api/admin/folder-permissions')
 def read_folder_permissions(path:str,request:Request):
     security.require(request,role='admin')
@@ -800,6 +818,8 @@ def save_folder_permissions(payload:dict[str,Any],request:Request):
     with db.session() as con:
         con.execute('BEGIN IMMEDIATE')
         if path not in known_folders(con): raise HTTPException(404,'Dossier introuvable')
+        previous=con.execute('SELECT acl_json FROM folder_permissions WHERE path=?',(path,)).fetchone()
+        permission_history.record(con,'folder',path,user['username'],previous[0] if previous else {},acl)
         con.execute('INSERT INTO folder_permissions(path,acl_json) VALUES (?,?) ON CONFLICT(path) DO UPDATE SET acl_json=excluded.acl_json',(path,json.dumps(acl)))
     db.audit(user['username'],'folder.permissions',path,'Droits directs mis à jour')
     return {'path':path,'acl':acl}
@@ -1099,6 +1119,7 @@ def update_job(job_id: int,payload:dict[str,Any],request: Request):
                 current=str(step.get('config',{}).get('credential_id') or '')
                 if current != existing_creds.get(step['id'],''):
                     raise HTTPException(403,'Seul un administrateur peut attribuer ou changer un identifiant de coffre')
+        permission_history.record(con,'workflow',job_id,user['username'],old['acl_json'],json.loads(fields['acl_json']))
         workflow_versions.record(con,old,user['username'],'État avant modification')
         con.execute('UPDATE jobs SET name=:name,description=:description,folder=:folder,tags_json=:tags_json,acl_json=:acl_json,steps_json=:steps_json,schedule_json=:schedule_json,notification_json=:notification_json,enabled=:enabled,next_run_at=:next_run_at,updated_at=:updated_at WHERE id=:id',
                     dict(fields,id=job_id,updated_at=db.now()))
@@ -1254,9 +1275,17 @@ def portal_requests(request:Request):
 @app.post('/api/jobs/{job_id}/run')
 def run_job(job_id:int,request:Request):
     user=security.require(request,role='operator',mutate=True)
-    with db.session() as con: job=get_job(con,job_id)
-    if not security.can_job(user,job,'run'): raise HTTPException(403,'Exécution interdite')
-    run_id=engine.enqueue(job,'manual',user['username'])
+    with db.session() as con:
+        con.execute('BEGIN IMMEDIATE')
+        job=get_job(con,job_id)
+        folder_acls={r['path']:r['acl_json'] for r in con.execute('SELECT path,acl_json FROM folder_permissions')}
+        # Authorize and snapshot in one transaction, without accepting arbitrary
+        # caller-supplied variables, commands or credential overrides.
+        if not security.can_job(user,job,'run',folder_acls): raise HTTPException(403,'Exécution interdite')
+        from . import maintenance
+        if maintenance.restoring(): raise HTTPException(503,'Restauration en cours')
+        run_id=con.execute('INSERT INTO runs (job_id,job_name,steps_snapshot,variables_json,notification_json,trigger,requested_by,queued_at,status) VALUES (?,?,?,?,?,?,?,?,?)',
+            (job_id,job['name'],json.dumps(job['steps_json']), '{}',json.dumps(job['notification_json']), 'manual',user['username'],db.now(),'queued')).lastrowid
     db.audit(user['username'],'job.run',job_id,'Run #'+str(run_id))
     return {'run_id':run_id}
 
