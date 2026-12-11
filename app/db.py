@@ -204,6 +204,15 @@ CREATE TABLE IF NOT EXISTS backup_sftp_copies (
  archive TEXT PRIMARY KEY, status TEXT NOT NULL DEFAULT 'queued',
  message TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL, revision INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS backup_alerts (
+ id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL DEFAULT 0,
+ credential_id INTEGER REFERENCES credentials(id) ON DELETE SET NULL,
+ room_id TEXT NOT NULL DEFAULT '', on_success INTEGER NOT NULL DEFAULT 0,
+ last_status TEXT NOT NULL DEFAULT '', last_message TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS backup_alert_delivery (
+ event_key TEXT PRIMARY KEY, status TEXT NOT NULL, updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS backup_external (
  id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL DEFAULT 0
 );
@@ -314,6 +323,7 @@ def initialize():
                 con.execute("ALTER TABLE "+table+" ADD COLUMN "+column+" "+definition)
         con.execute("INSERT OR IGNORE INTO backup_schedule(id) VALUES (1)")
         con.execute("INSERT OR IGNORE INTO backup_external(id) VALUES (1)")
+        con.execute("INSERT OR IGNORE INTO backup_alerts(id) VALUES (1)")
         con.execute("INSERT OR IGNORE INTO backup_sftp(id) VALUES (1)")
         con.execute("UPDATE backup_sftp_copies SET status='failed',message='Transfert interrompu ; relancer explicitement' WHERE status='running'")
         con.execute("UPDATE backup_schedule SET last_status='interrupted',last_message='Service redémarré pendant la sauvegarde' WHERE last_status='running'")

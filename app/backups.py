@@ -1,5 +1,6 @@
 """Consistent, encrypted database exports; recovery key held separately."""
 import os
+import shutil
 import re
 import sqlite3
 import tempfile
@@ -49,6 +50,8 @@ def create(trigger='manual'):
                 size=src.execute('PRAGMA page_size').fetchone()[0]
                 if pages*size>MAX_BYTES:
                     raise ValueError('Base trop volumineuse pour cet export ; utiliser une sauvegarde hôte')
+                if shutil.disk_usage(directory()).free < pages*size*3+16*1024*1024:
+                    raise ValueError('Espace libre insuffisant pour créer une sauvegarde')
                 dst=sqlite3.connect(snapshot)
                 try:
                     src.backup(dst,pages=256)
@@ -270,3 +273,28 @@ def import_archive(source):
     os.replace(source,directory()/name)
     record_event('import','success',name,'Archive importée et vérifiée')
     return result
+
+
+def storage():
+    usage=shutil.disk_usage(directory())
+    items=list_backups()
+    return {'free_bytes':usage.free,'total_bytes':usage.total,
+            'archive_bytes':sum(x['bytes'] for x in items),'count':len(items),
+            'warning':usage.free<512*1024*1024 or usage.free/ max(1,usage.total)<0.1}
+
+def delete(name):
+    from . import maintenance
+    if maintenance.restoring(): raise ValueError('Restauration en cours')
+    if not LOCK.acquire(blocking=False): raise ValueError('Une opération de sauvegarde est en cours')
+    try:
+        with db.session() as con:
+            con.execute('BEGIN IMMEDIATE')
+            p=path_for(name)
+            if maintenance.restoring(): raise ValueError('Restauration en cours')
+            for table in ('backup_copies','backup_sftp_copies'):
+                if con.execute("SELECT 1 FROM "+table+" WHERE archive=? AND status IN ('queued','running')",(name,)).fetchone():
+                    raise ValueError('Un transfert de cette archive est en cours ou en attente')
+            if len(list(directory().glob('origami-*.fernet')))<=1:
+                raise ValueError('La dernière archive locale ne peut pas être supprimée')
+            p.unlink()
+    finally: LOCK.release()

@@ -35,6 +35,7 @@ def prepare(name):
                 con.execute('UPDATE zabbix_rules SET enabled=0')
                 con.execute('UPDATE backup_external SET enabled=0')
                 con.execute('UPDATE backup_sftp SET enabled=0')
+                con.execute('UPDATE backup_alerts SET enabled=0')
                 for table in ('backup_copies','backup_sftp_copies'):
                     con.execute("UPDATE "+table+" SET status='failed',message='Restauration : transfert neutralisé' WHERE status IN ('queued','running')")
                 con.execute('DELETE FROM sessions')

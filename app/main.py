@@ -29,6 +29,7 @@ async def lifespan(app):
     agent_updates.start()
     backups.start()
     backup_sftp.start()
+    backup_alerts.start()
     yield
     scheduler.STOP.set()
     engine.STOP.set()
@@ -36,6 +37,7 @@ async def lifespan(app):
     agent_updates.STOP.set()
     backups.STOP.set()
     backup_sftp.STOP.set()
+    backup_alerts.STOP.set()
 
 
 app = FastAPI(title='OrigamiTasks', version=config.APP_VERSION, docs_url=None, redoc_url=None, lifespan=lifespan)
@@ -1837,7 +1839,7 @@ def update_channel(payload:dict[str,Any],request:Request):
     return {'git_branch':branch}
 
 
-from . import backups, zabbix_hooks, backup_external, backup_sftp
+from . import backups, zabbix_hooks, backup_external, backup_sftp, backup_alerts
 
 
 @app.get('/api/admin/zabbix')
@@ -1884,7 +1886,26 @@ async def zabbix_receive(rule_id:int,request:Request):
 @app.get('/api/admin/backups')
 def list_backups(request:Request):
     security.require(request,role='admin')
-    return {'items':backups.list_backups(),'max_database_bytes':backups.MAX_BYTES,'schedule':backups.settings(),'events':backups.events(),'restore_supported':backups.restore_supported(),'restore_status':backups.restore_status(),'external':backup_external.settings(),'sftp':backup_sftp.settings()}
+    return {'items':backups.list_backups(),'max_database_bytes':backups.MAX_BYTES,'schedule':backups.settings(),'events':backups.events(),'restore_supported':backups.restore_supported(),'restore_status':backups.restore_status(),'external':backup_external.settings(),'sftp':backup_sftp.settings(),'alerts':backup_alerts.settings(),'storage':backups.storage()}
+
+
+@app.put('/api/admin/backups/alerts')
+def backup_alert_settings(payload:dict[str,Any],request:Request):
+    user=security.require(request,role='admin',mutate=True)
+    try: result=backup_alerts.save(payload)
+    except ValueError as exc: raise HTTPException(422,str(exc)) from None
+    db.audit(user['username'],'backup.alert.settings','matrix')
+    return result
+
+
+@app.delete('/api/admin/backups/{name}')
+def delete_backup(name:str,request:Request):
+    user=security.require(request,role='admin',mutate=True)
+    try: backups.delete(name)
+    except FileNotFoundError: raise HTTPException(404,'Archive introuvable') from None
+    except ValueError as exc: raise HTTPException(409,str(exc)) from None
+    db.audit(user['username'],'backup.delete',name)
+    return {'ok':True}
 
 
 @app.put('/api/admin/backups/sftp')
