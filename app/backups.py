@@ -226,6 +226,35 @@ def verify_path(p,name):
         LOCK.release()
 
 
+def restore_status():
+    import json
+    p=config.DATA/'restore-state.json'
+    try: return json.loads(p.read_text())
+    except (OSError,ValueError): return {}
+
+
+def restore_supported():
+    import time
+    p=config.DATA/'restore-worker-heartbeat.json'
+    try: return 0<=time.time()-p.stat().st_mtime<30
+    except OSError: return False
+
+
+def request_restore(name,actor):
+    import json
+    if not restore_supported():
+        raise ValueError('Service de restauration hôte indisponible : redémarrer le service de maintenance après mise à jour')
+    verify(name)
+    p=config.DATA/'restore-request.json'
+    # Exclusive publication, no arbitrary path or command from the web.
+    with tempfile.TemporaryDirectory(prefix='restore-request-',dir=config.DATA) as tmp:
+        staged=Path(tmp)/'request'
+        staged.write_text(json.dumps({'name':name,'actor':actor,'requested_at':db.now()}))
+        try: os.link(staged,p)
+        except FileExistsError: raise ValueError('Une restauration est déjà demandée') from None
+    return {'status':'queued'}
+
+
 def import_archive(source):
     name='origami-'+utc_now().strftime('%Y%m%dT%H%M%SZ')+'-'+token_hex(6)+'.fernet'
     result=verify_path(source,name)

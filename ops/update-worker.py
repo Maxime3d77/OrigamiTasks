@@ -144,6 +144,65 @@ def heartbeat(root):
     os.replace(tmp,target)
 
 
+def restore_write(root,status,message):
+    target=root/'data/restore-state.json'
+    tmp=target.with_name(target.name+'.tmp')
+    tmp.write_text(json.dumps({'status':status,'message':message,'at':now()}))
+    os.replace(tmp,target)
+
+
+def handle_restore(root):
+    request=root/'data/restore-request.json'
+    if not request.exists(): return
+    rollback=root/'data/restore-rollback.db'
+    stopped=False
+    try:
+        # Never accept arbitrary paths, shell commands or Docker arguments.
+        payload=json.loads(request.read_text())
+        name=payload.get('name','')
+        if not isinstance(name,str) or not re.fullmatch(r'origami-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}\.fernet',name):
+            raise ValueError('Archive invalide')
+        if rollback.exists(): raise ValueError('Retour arrière précédent à examiner')
+        with sqlite3.connect(root/'data/origamitasks.db') as con:
+            if con.execute("SELECT 1 FROM runs WHERE status IN ('queued','running','cancelling') LIMIT 1").fetchone():
+                raise ValueError('Exécutions actives')
+            if con.execute("SELECT 1 FROM updates WHERE status IN ('queued','running') LIMIT 1").fetchone():
+                raise ValueError('Mise à jour active')
+            for table,states in [('agent_tasks',('queued','claimed','running')),('agent_deploy_targets',('queued','running')),('agent_update_jobs',('queued','running','awaiting_heartbeat'))]:
+                if con.execute('SELECT 1 FROM '+table+' WHERE status IN ('+','.join('?' for _ in states)+') LIMIT 1',states).fetchone():
+                    raise ValueError('Opérations agents actives')
+        restore_write(root,'running','Arrêt et restauration hors ligne')
+        execute(['docker','compose','stop','origamitasks'],root,timeout=90)
+        stopped=True
+        safety=execute(['docker','compose','run','--rm','--no-deps','origamitasks','python','-m','app.restore',name],root,timeout=600)
+        execute(['docker','compose','up','-d','origamitasks'],root,timeout=180)
+        port=int(os.environ.get('ORIGAMI_PORT','8080'))
+        for _ in range(30):
+            try:
+                with urlopen(f'http://127.0.0.1:{port}/api/health',timeout=3) as response:
+                    if response.status==200: break
+            except Exception: pass
+            time.sleep(2)
+        else: raise RuntimeError('Healthcheck de restauration en échec')
+        rollback.unlink()
+        restore_write(root,'success','Restauration terminée ; workflows désactivés. Sauvegarde préalable : '+safety[-100:])
+    except Exception as exc:
+        try:
+            if stopped:
+                execute(['docker','compose','stop','origamitasks'],root,timeout=90)
+                if rollback.exists():
+                    database=root/'data/origamitasks.db'
+                    for suffix in ('-wal','-shm'):
+                        Path(str(database)+suffix).unlink(missing_ok=True)
+                    os.replace(rollback,database)
+                execute(['docker','compose','up','-d','origamitasks'],root,timeout=180)
+            restore_write(root,'failed','Restauration interrompue : '+type(exc).__name__)
+        except Exception:
+            restore_write(root,'failed','Retour arrière à contrôler sur l’hôte')
+    finally:
+        request.unlink(missing_ok=True)
+
+
 def selected_branch(root, fallback):
     try:
         with sqlite3.connect(root/'data/origamitasks.db',timeout=5) as con:
@@ -171,7 +230,10 @@ def loop(root,once=False):
     last_auto_check=0
     while True:
         branch=selected_branch(root,fallback)
-        try: heartbeat(root)
+        try:
+            heartbeat(root)
+            (root/'data/restore-worker-heartbeat.json').touch()
+            handle_restore(root)
         except OSError: pass
         # Periodic, passive check: fetch only the pinned origin. Never install
         # updates automatically and never claim "up-to-date" if check failed.

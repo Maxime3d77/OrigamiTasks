@@ -1876,7 +1876,7 @@ async def zabbix_receive(rule_id:int,request:Request):
 @app.get('/api/admin/backups')
 def list_backups(request:Request):
     security.require(request,role='admin')
-    return {'items':backups.list_backups(),'max_database_bytes':backups.MAX_BYTES,'schedule':backups.settings(),'events':backups.events()}
+    return {'items':backups.list_backups(),'max_database_bytes':backups.MAX_BYTES,'schedule':backups.settings(),'events':backups.events(),'restore_supported':backups.restore_supported(),'restore_status':backups.restore_status()}
 
 
 @app.put('/api/admin/backups/schedule')
@@ -1924,6 +1924,23 @@ async def import_backup(request:Request):
             db.audit(user['username'],'backup.import.failed','archive',str(exc))
             raise HTTPException(422,str(exc)) from None
     db.audit(user['username'],'backup.import',result['name'])
+    return result
+
+
+@app.post('/api/admin/backups/{name}/restore')
+def restore_backup(name:str,payload:dict[str,Any],request:Request):
+    user=security.require(request,role='admin',mutate=True)
+    if payload.get('confirmation')!='RESTAURER':
+        raise HTTPException(422,'Confirmation RESTAURER requise')
+    with db.session() as con:
+        if con.execute("SELECT 1 FROM runs WHERE status IN ('running','cancelling','queued') LIMIT 1").fetchone():
+            raise HTTPException(409,'Des exécutions sont actives ou en attente')
+        if con.execute("SELECT 1 FROM updates WHERE status IN ('running','queued') LIMIT 1").fetchone():
+            raise HTTPException(409,'Une mise à jour est en cours')
+    try: result=backups.request_restore(name,user['username'])
+    except FileNotFoundError: raise HTTPException(404,'Sauvegarde introuvable') from None
+    except ValueError as exc: raise HTTPException(409,str(exc)) from None
+    db.audit(user['username'],'backup.restore.request',name)
     return result
 
 

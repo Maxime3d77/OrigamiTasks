@@ -59,3 +59,6 @@ Verify authenticates and decrypts the archive using the current key, checks SQLi
 
 ### Import a downloaded archive
 Administration → Backups → Import accepts .fernet files authenticated with the current VAULT_KEY. The file is verified before storage under a fresh server-generated name. Import does not replace the live database and imported archives are exempt from automatic retention. File limit: 256 MiB; decrypted SQLite limit: 128 MiB. Adjust the reverse proxy request size limit if needed.
+
+### Offline restoration from the console
+After updating, restart the host maintenance unit (`systemctl restart origamitasks-update.service`) once to load the new worker. The Restore action verifies local or imported archives and requires typing RESTAURER. Stop active workflows and agent operations first. The worker stops the container, creates an encrypted safety backup, prepares and migrates a staged database, invalidates sessions, interrupts queued work, disables workflows, Zabbix rules and backup scheduling, then replaces SQLite and restarts the container. A failed restart triggers a rollback attempt. Keep the original vault key and an independent backup; test in staging before production. External effects already performed cannot be rolled back.
