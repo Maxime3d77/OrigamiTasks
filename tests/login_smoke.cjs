@@ -113,7 +113,7 @@ async function runScenario(response,hash=''){
   const treeEnd=source.indexOf('function folderPanel()',treeStart);
   assert(treeStart>=0&&treeEnd>treeStart);
   const treeCtx={state:{jobs:[{folder:'Operations/Certificates'}]},e:x=>String(x)};
-  vm.createContext(treeCtx);vm.runInContext(source.slice(treeStart,treeEnd),treeCtx);
+  vm.createContext(treeCtx);vm.runInContext(source.slice(source.indexOf('const sidebarIcons='),source.indexOf('function decorateSidebar()'))+source.slice(treeStart,treeEnd),treeCtx);
   const folders=['Operations','Test','Operations/Certificates','Operations/Certificates/Archive','Test/Certificates'].map(path=>({path}));
   assert.deepEqual(JSON.parse(JSON.stringify(treeCtx.folderChoices(folders))),[
     ['Operations','Operations'],['Operations/Certificates','Operations / Certificates'],

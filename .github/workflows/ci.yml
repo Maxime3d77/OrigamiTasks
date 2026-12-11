@@ -13,7 +13,7 @@ jobs:
       - name: Scan tracked source for internal endpoints and secret patterns
         run: python tools/check_public_source_safety.py
       - name: Run API and integration tests
-        run: node --check static/app.js && node --check static/login.js && node tests/login_smoke.cjs && python -m compileall -q app agents/linux && python -m pytest -q
+        run: node --check static/app.js && node --check static/login.js && node tests/login_smoke.cjs && node tests/ui_icons_smoke.cjs && python -m compileall -q app agents/linux && python -m pytest -q
       - name: Verify bilingual documentation parity and task coverage
         run: python tools/check_docs.py
       - name: Build bilingual documentation (strict)
