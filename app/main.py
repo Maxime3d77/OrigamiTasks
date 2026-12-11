@@ -27,11 +27,13 @@ async def lifespan(app):
     scheduler.start()
     agent_deployments.start()
     agent_updates.start()
+    backups.start()
     yield
     scheduler.STOP.set()
     engine.STOP.set()
     agent_deployments.STOP.set()
     agent_updates.STOP.set()
+    backups.STOP.set()
 
 
 app = FastAPI(title='OrigamiTasks', version=config.APP_VERSION, docs_url=None, redoc_url=None, lifespan=lifespan)
@@ -1810,15 +1812,29 @@ from . import backups
 @app.get('/api/admin/backups')
 def list_backups(request:Request):
     security.require(request,role='admin')
-    return {'items':backups.list_backups(),'max_database_bytes':backups.MAX_BYTES}
+    return {'items':backups.list_backups(),'max_database_bytes':backups.MAX_BYTES,'schedule':backups.settings(),'events':backups.events()}
+
+
+@app.put('/api/admin/backups/schedule')
+def configure_backup_schedule(payload:dict[str,Any],request:Request):
+    user=security.require(request,role='admin',mutate=True)
+    try: result=backups.save_settings(payload)
+    except ValueError as exc: raise HTTPException(422,str(exc)) from None
+    db.audit(user['username'],'backup.schedule','schedule',str(payload))
+    return result
 
 
 @app.post('/api/admin/backups')
 def create_backup(request:Request):
     user=security.require(request,role='admin',mutate=True)
     try: name=backups.create()
-    except ValueError as exc: raise HTTPException(409,str(exc)) from None
-    except Exception: raise HTTPException(500,'Sauvegarde impossible ; vérifier le stockage et la clé') from None
+    except ValueError as exc:
+        backups.record_event('manual','failed',message=str(exc))
+        raise HTTPException(409,str(exc)) from None
+    except Exception:
+        backups.record_event('manual','failed',message='Sauvegarde impossible')
+        raise HTTPException(500,'Sauvegarde impossible ; vérifier le stockage et la clé') from None
+    backups.record_event('manual','success',name,'Sauvegarde chiffrée créée')
     db.audit(user['username'],'backup.create',name)
     return {'name':name}
 

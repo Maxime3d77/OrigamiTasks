@@ -177,6 +177,16 @@ CREATE TABLE IF NOT EXISTS audit (
  id INTEGER PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL,
  target TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS backup_schedule (
+ id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL DEFAULT 0,
+ local_time TEXT NOT NULL DEFAULT '02:00', timezone TEXT NOT NULL DEFAULT 'Europe/Paris',
+ retention INTEGER NOT NULL DEFAULT 30, next_at TEXT, last_at TEXT,
+ last_status TEXT NOT NULL DEFAULT '', last_message TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS backup_events (
+ id INTEGER PRIMARY KEY, created_at TEXT NOT NULL, trigger TEXT NOT NULL,
+ status TEXT NOT NULL, archive TEXT NOT NULL DEFAULT '', message TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS update_channel (
  id INTEGER PRIMARY KEY CHECK(id=1), branch TEXT NOT NULL CHECK(branch IN ('main','dev'))
 );
@@ -274,6 +284,8 @@ def initialize():
             existing = {row["name"] for row in con.execute("PRAGMA table_info("+table+")")}
             if column not in existing:
                 con.execute("ALTER TABLE "+table+" ADD COLUMN "+column+" "+definition)
+        con.execute("INSERT OR IGNORE INTO backup_schedule(id) VALUES (1)")
+        con.execute("UPDATE backup_schedule SET last_status='interrupted',last_message='Service redémarré pendant la sauvegarde' WHERE last_status='running'")
         # Seed existing workflows once, after schema migrations.
         from . import workflow_versions
         for row in con.execute('SELECT * FROM jobs WHERE NOT EXISTS (SELECT 1 FROM workflow_versions WHERE job_id=jobs.id)').fetchall():

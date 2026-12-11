@@ -4,7 +4,8 @@ import re
 import sqlite3
 import tempfile
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pathlib import Path
 from secrets import token_hex
 from cryptography.fernet import Fernet
@@ -28,12 +29,15 @@ def path_for(name):
     return p
 
 def list_backups():
-    return [{'name':p.name,'bytes':p.stat().st_size,
+    with db.session() as con:
+        try: automatic={r[0] for r in con.execute("SELECT archive FROM backup_events WHERE trigger='scheduled' AND status='success'")}
+        except sqlite3.OperationalError: automatic=set()
+    return [{'name':p.name,'bytes':p.stat().st_size,'trigger':'scheduled' if p.name in automatic else 'manual',
              'created_at':datetime.fromtimestamp(p.stat().st_mtime,timezone.utc).isoformat()}
             for p in sorted(directory().iterdir(),reverse=True)
             if NAME.fullmatch(p.name) and not p.is_symlink() and p.is_file()]
 
-def create():
+def create(trigger='manual'):
     if not LOCK.acquire(blocking=False):
         raise ValueError('Une sauvegarde est déjà en cours')
     try:
@@ -66,3 +70,118 @@ def create():
             return name
     finally:
         LOCK.release()
+
+
+STOP=threading.Event()
+SCHEDULE_LOCK=threading.Lock()
+
+def utc_now():
+    return datetime.now(timezone.utc)
+
+def next_occurrence(local_time, zone, now=None):
+    now=now or utc_now()
+    tz=ZoneInfo(zone)
+    hour,minute=map(int,local_time.split(':'))
+    day=now.astimezone(tz).date()
+    # Resolve nonexistent spring-forward times to the first real minute
+    # after the gap. For repeated autumn times, choose the first occurrence.
+    for offset in range(3):
+        naive=datetime.combine(day+timedelta(days=offset),datetime.min.time()).replace(hour=hour,minute=minute)
+        for shift in range(181):
+            candidate=(naive+timedelta(minutes=shift)).replace(tzinfo=tz,fold=0).astimezone(timezone.utc)
+            if candidate.astimezone(tz).replace(tzinfo=None)==naive+timedelta(minutes=shift):
+                break
+        if candidate>now:
+            return candidate.isoformat(timespec='seconds')
+    raise ValueError('Impossible de calculer la prochaine sauvegarde')
+
+def settings():
+    with db.session() as con:
+        return dict(con.execute('SELECT * FROM backup_schedule WHERE id=1').fetchone())
+
+def save_settings(payload):
+    if set(payload)!={'enabled','local_time','timezone','retention'}:
+        raise ValueError('Paramètres de sauvegarde invalides')
+    enabled,at,zone,retention=(payload[k] for k in ('enabled','local_time','timezone','retention'))
+    if type(enabled) is not bool or not isinstance(at,str) or not re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',at):
+        raise ValueError('Horaire invalide')
+    if not isinstance(zone,str) or len(zone)>100 or type(retention) is not int or not 1<=retention<=365:
+        raise ValueError('Fuseau ou rétention invalide (1 à 365 archives)')
+    try: ZoneInfo(zone)
+    except (ZoneInfoNotFoundError,ValueError): raise ValueError('Fuseau horaire inconnu') from None
+    with db.session() as con:
+        con.execute('BEGIN IMMEDIATE')
+        old=con.execute('SELECT * FROM backup_schedule WHERE id=1').fetchone()
+        if old['last_status']=='running':
+            raise ValueError('Une sauvegarde automatique est en cours')
+        nxt=next_occurrence(at,zone) if enabled else None
+        if enabled and old['enabled'] and old['local_time']==at and old['timezone']==zone and old['next_at']:
+            nxt=old['next_at']
+        con.execute('UPDATE backup_schedule SET enabled=?,local_time=?,timezone=?,retention=?,next_at=? WHERE id=1',
+                    (int(enabled),at,zone,retention,nxt))
+    return settings()
+
+def events():
+    with db.session() as con:
+        return [dict(r) for r in con.execute('SELECT * FROM backup_events ORDER BY id DESC LIMIT 50')]
+
+def record_event(trigger,status,archive='',message=''):
+    with db.session() as con:
+        con.execute('INSERT INTO backup_events(created_at,trigger,status,archive,message) VALUES (?,?,?,?,?)',
+                    (db.now(),trigger,status,archive,message))
+
+def prune(retention):
+    # Only scheduler-created archives, and only after a new successful export.
+    # Manual exports and older unclassified archives are never deleted.
+    with db.session() as con:
+        names=[r[0] for r in con.execute("SELECT archive FROM backup_events WHERE trigger='scheduled' AND status='success' ORDER BY id DESC")]
+    existing=[]
+    for name in dict.fromkeys(names):
+        try: existing.append(path_for(name))
+        except (ValueError,FileNotFoundError): continue
+    for p in existing[retention:]:
+        p.unlink(missing_ok=True)
+
+def tick():
+    if not SCHEDULE_LOCK.acquire(blocking=False):
+        return
+    try:
+        now=utc_now()
+        with db.session() as con:
+            con.execute('BEGIN IMMEDIATE')
+            s=con.execute('SELECT * FROM backup_schedule WHERE id=1').fetchone()
+            if not s or not s['enabled'] or not s['next_at'] or datetime.fromisoformat(s['next_at'])>now:
+                return
+            # Claim one due occurrence durably. No burst of missed backups
+            # after downtime; the next occurrence is calculated from now.
+            con.execute("UPDATE backup_schedule SET next_at=?,last_at=?,last_status='running',last_message='' WHERE id=1",
+                        (next_occurrence(s['local_time'],s['timezone'],now),now.isoformat(timespec='seconds')))
+        archive=''
+        try:
+            archive=create('scheduled')
+        except Exception as exc:
+            status='failed'
+            message='Sauvegarde automatique impossible : '+type(exc).__name__
+        else:
+            status='success'
+            message='Sauvegarde chiffrée créée'
+        record_event('scheduled',status,archive,message)
+        if status=='success':
+            try: prune(s['retention'])
+            except OSError: message+=' ; rétention en échec'
+        with db.session() as con:
+            con.execute('UPDATE backup_schedule SET last_status=?,last_message=? WHERE id=1',(status,message))
+        db.audit('scheduler','backup.scheduled',archive or 'schedule',message)
+    finally:
+        SCHEDULE_LOCK.release()
+
+def loop():
+    while not STOP.is_set():
+        try: tick()
+        except Exception as exc:
+            print('backup scheduler error:',type(exc).__name__,flush=True)
+        STOP.wait(15)
+
+def start():
+    STOP.clear()
+    threading.Thread(target=loop,name='origami-backups',daemon=True).start()
