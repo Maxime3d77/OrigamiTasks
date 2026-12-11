@@ -185,3 +185,39 @@ def loop():
 def start():
     STOP.clear()
     threading.Thread(target=loop,name='origami-backups',daemon=True).start()
+
+
+def verify(name):
+    """Authenticate and inspect an archive without changing the live database."""
+    if not LOCK.acquire(blocking=False):
+        raise ValueError('Une sauvegarde ou vérification est déjà en cours')
+    try:
+        p=path_for(name)
+        if p.stat().st_size>MAX_BYTES*2:
+            raise ValueError('Archive trop volumineuse')
+        from cryptography.fernet import InvalidToken
+        try:
+            raw=Fernet(config.VAULT_KEY.encode()).decrypt(p.read_bytes())
+        except InvalidToken:
+            raise ValueError('Archive altérée ou clé de coffre incompatible') from None
+        if len(raw)>MAX_BYTES or not raw.startswith(b'SQLite format 3\x00'):
+            raise ValueError('Archive SQLite invalide')
+        with tempfile.TemporaryDirectory(prefix='verify-',dir=directory()) as tmp:
+            snapshot=Path(tmp)/'snapshot.db'
+            snapshot.write_bytes(raw)
+            con=sqlite3.connect(snapshot.as_uri()+'?mode=ro&immutable=1',uri=True)
+            try:
+                if con.execute('PRAGMA integrity_check').fetchall()!=[('ok',)]:
+                    raise ValueError('Contrôle SQLite en échec')
+                if con.execute('PRAGMA foreign_key_check').fetchone():
+                    raise ValueError('Références SQLite incohérentes')
+                counts={}
+                for table in ('jobs','users','credentials','runs','workflow_versions'):
+                    counts[table]=con.execute('SELECT COUNT(*) FROM '+table).fetchone()[0]
+            except sqlite3.DatabaseError:
+                raise ValueError('Schéma ou base SQLite incompatible') from None
+            finally:
+                con.close()
+        return {'name':name,'valid':True,'database_bytes':len(raw),'counts':counts,'verified_at':db.now()}
+    finally:
+        LOCK.release()

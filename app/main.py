@@ -1903,6 +1903,18 @@ def create_backup(request:Request):
     return {'name':name}
 
 
+@app.post('/api/admin/backups/{name}/verify')
+def verify_backup(name:str,request:Request):
+    user=security.require(request,role='admin',mutate=True)
+    try: result=backups.verify(name)
+    except FileNotFoundError: raise HTTPException(404,'Sauvegarde introuvable') from None
+    except ValueError as exc:
+        db.audit(user['username'],'backup.verify.failed',name[:100],str(exc))
+        raise HTTPException(422,str(exc)) from None
+    db.audit(user['username'],'backup.verify',name,'Intégrité et chiffrement validés')
+    return result
+
+
 @app.get('/api/admin/backups/{name}')
 def download_backup(name:str,request:Request):
     user=security.require(request,role='admin')
