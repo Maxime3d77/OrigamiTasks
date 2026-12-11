@@ -1806,7 +1806,48 @@ def update_channel(payload:dict[str,Any],request:Request):
     return {'git_branch':branch}
 
 
-from . import backups
+from . import backups, zabbix_hooks
+
+
+@app.get('/api/admin/zabbix')
+def zabbix_list(request:Request):
+    security.require(request,role='admin')
+    return {'rules':zabbix_hooks.list_rules(),'events':zabbix_hooks.events()}
+
+
+@app.post('/api/admin/zabbix')
+@app.put('/api/admin/zabbix/{rule_id}')
+def zabbix_save(payload:dict[str,Any],request:Request,rule_id:int|None=None):
+    user=security.require(request,role='admin',mutate=True)
+    try: result=zabbix_hooks.save(payload,rule_id)
+    except zabbix_hooks.HookError as exc: raise HTTPException(exc.status,str(exc)) from None
+    db.audit(user['username'],'zabbix.rule.save',result['id'])
+    return result
+
+
+@app.post('/api/admin/zabbix/{rule_id}/rotate')
+def zabbix_rotate(rule_id:int,request:Request):
+    user=security.require(request,role='admin',mutate=True)
+    try: token=zabbix_hooks.rotate(rule_id)
+    except zabbix_hooks.HookError as exc: raise HTTPException(exc.status,str(exc)) from None
+    db.audit(user['username'],'zabbix.token.rotate',rule_id)
+    return {'token':token}
+
+
+@app.post('/api/hooks/zabbix/{rule_id}')
+async def zabbix_receive(rule_id:int,request:Request):
+    raw=bytearray()
+    async for chunk in request.stream():
+        raw.extend(chunk)
+        if len(raw)>4096: raise HTTPException(413,'Événement trop volumineux')
+    try: payload=json.loads(raw)
+    except (ValueError,UnicodeError): raise HTTPException(422,'JSON invalide') from None
+    if not isinstance(payload,dict): raise HTTPException(422,'JSON invalide')
+    from starlette.concurrency import run_in_threadpool
+    try: result=await run_in_threadpool(zabbix_hooks.receive,rule_id,request.headers.get('X-Origami-Zabbix-Token',''),payload)
+    except zabbix_hooks.HookError as exc: raise HTTPException(exc.status,str(exc)) from None
+    return result
+
 
 
 @app.get('/api/admin/backups')
