@@ -33,6 +33,10 @@ def prepare(name):
                 con.execute("UPDATE updates SET status='failed',finished_at=?,message='Restauration : opération neutralisée' WHERE status IN ('queued','running')",(db.now(),))
                 con.execute("UPDATE backup_schedule SET enabled=0,next_at=NULL,last_status='',last_message=''")
                 con.execute('UPDATE zabbix_rules SET enabled=0')
+                con.execute('UPDATE backup_external SET enabled=0')
+                con.execute('UPDATE backup_sftp SET enabled=0')
+                for table in ('backup_copies','backup_sftp_copies'):
+                    con.execute("UPDATE "+table+" SET status='failed',message='Restauration : transfert neutralisé' WHERE status IN ('queued','running')")
                 con.execute('DELETE FROM sessions')
                 con.execute('DELETE FROM sso_pending')
                 con.execute("INSERT INTO audit(actor,action,target,detail,created_at) VALUES (?,?,?,?,?)",('maintenance','backup.restore',name,'Sauvegarde préalable : '+safety,db.now()))

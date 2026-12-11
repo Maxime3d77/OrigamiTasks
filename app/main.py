@@ -28,12 +28,14 @@ async def lifespan(app):
     agent_deployments.start()
     agent_updates.start()
     backups.start()
+    backup_sftp.start()
     yield
     scheduler.STOP.set()
     engine.STOP.set()
     agent_deployments.STOP.set()
     agent_updates.STOP.set()
     backups.STOP.set()
+    backup_sftp.STOP.set()
 
 
 app = FastAPI(title='OrigamiTasks', version=config.APP_VERSION, docs_url=None, redoc_url=None, lifespan=lifespan)
@@ -1835,7 +1837,7 @@ def update_channel(payload:dict[str,Any],request:Request):
     return {'git_branch':branch}
 
 
-from . import backups, zabbix_hooks, backup_external
+from . import backups, zabbix_hooks, backup_external, backup_sftp
 
 
 @app.get('/api/admin/zabbix')
@@ -1882,7 +1884,26 @@ async def zabbix_receive(rule_id:int,request:Request):
 @app.get('/api/admin/backups')
 def list_backups(request:Request):
     security.require(request,role='admin')
-    return {'items':backups.list_backups(),'max_database_bytes':backups.MAX_BYTES,'schedule':backups.settings(),'events':backups.events(),'restore_supported':backups.restore_supported(),'restore_status':backups.restore_status(),'external':backup_external.settings()}
+    return {'items':backups.list_backups(),'max_database_bytes':backups.MAX_BYTES,'schedule':backups.settings(),'events':backups.events(),'restore_supported':backups.restore_supported(),'restore_status':backups.restore_status(),'external':backup_external.settings(),'sftp':backup_sftp.settings()}
+
+
+@app.put('/api/admin/backups/sftp')
+def backup_sftp_settings(payload:dict[str,Any],request:Request):
+    user=security.require(request,role='admin',mutate=True)
+    try: result=backup_sftp.save(payload)
+    except ValueError as exc: raise HTTPException(422,str(exc)) from None
+    db.audit(user['username'],'backup.sftp.settings','sftp')
+    return result
+
+
+@app.post('/api/admin/backups/{name}/sftp')
+def backup_sftp_copy(name:str,request:Request):
+    user=security.require(request,role='admin',mutate=True)
+    try: backup_sftp.enqueue(name,force=True)
+    except FileNotFoundError: raise HTTPException(404,'Archive introuvable') from None
+    except ValueError as exc: raise HTTPException(422,str(exc)) from None
+    db.audit(user['username'],'backup.sftp.copy',name)
+    return {'status':'queued'}
 
 
 @app.put('/api/admin/backups/external')
@@ -1925,6 +1946,7 @@ def create_backup(request:Request):
         raise HTTPException(500,'Sauvegarde impossible ; vérifier le stockage et la clé') from None
     backups.record_event('manual','success',name,'Sauvegarde chiffrée créée')
     backup_external.enqueue(name)
+    backup_sftp.enqueue(name)
     db.audit(user['username'],'backup.create',name)
     return {'name':name}
 

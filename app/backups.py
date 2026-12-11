@@ -135,7 +135,7 @@ def prune(retention):
     # Manual exports and older unclassified archives are never deleted.
     with db.session() as con:
         names=[r[0] for r in con.execute("SELECT archive FROM backup_events WHERE trigger='scheduled' AND status='success' ORDER BY id DESC")]
-        protected={r[0] for r in con.execute("SELECT archive FROM backup_copies WHERE status IN ('queued','running','failed')")}
+        protected={r[0] for r in con.execute("SELECT archive FROM backup_copies WHERE status IN ('queued','running','failed') UNION SELECT archive FROM backup_sftp_copies WHERE status IN ('queued','running','failed')")}
     existing=[]
     for name in dict.fromkeys(names):
         try: existing.append(path_for(name))
@@ -173,6 +173,8 @@ def tick():
         if status=='success':
             from . import backup_external
             backup_external.enqueue(archive)
+            from . import backup_sftp
+            backup_sftp.enqueue(archive)
             try: prune(s['retention'])
             except OSError: message+=' ; rétention en échec'
         with db.session() as con:

@@ -195,6 +195,15 @@ CREATE TABLE IF NOT EXISTS backup_schedule (
  retention INTEGER NOT NULL DEFAULT 30, next_at TEXT, last_at TEXT,
  last_status TEXT NOT NULL DEFAULT '', last_message TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS backup_sftp (
+ id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL DEFAULT 0,
+ credential_id INTEGER REFERENCES credentials(id) ON DELETE SET NULL,
+ remote_path TEXT NOT NULL DEFAULT '/backups', revision INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS backup_sftp_copies (
+ archive TEXT PRIMARY KEY, status TEXT NOT NULL DEFAULT 'queued',
+ message TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL, revision INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS backup_external (
  id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL DEFAULT 0
 );
@@ -305,6 +314,8 @@ def initialize():
                 con.execute("ALTER TABLE "+table+" ADD COLUMN "+column+" "+definition)
         con.execute("INSERT OR IGNORE INTO backup_schedule(id) VALUES (1)")
         con.execute("INSERT OR IGNORE INTO backup_external(id) VALUES (1)")
+        con.execute("INSERT OR IGNORE INTO backup_sftp(id) VALUES (1)")
+        con.execute("UPDATE backup_sftp_copies SET status='failed',message='Transfert interrompu ; relancer explicitement' WHERE status='running'")
         con.execute("UPDATE backup_schedule SET last_status='interrupted',last_message='Service redémarré pendant la sauvegarde' WHERE last_status='running'")
         # Seed existing workflows once, after schema migrations.
         from . import workflow_versions
