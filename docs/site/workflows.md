@@ -119,3 +119,6 @@ Folder permission editing now provides searchable multi-select user and group pi
 
 ### Permission change history
 The Users & rights page records direct folder and workflow ACL edits with actor, timestamp, added and removed principals. This history starts with this release and does not reconstruct older changes or record every indirect access change. Manual run authorization and execution snapshot creation share a database transaction; no caller-supplied variables or credential overrides are accepted by that endpoint.
+
+### Execution admission
+Administrators configure 1–8 concurrent executions in the execution journal, with optional per-workflow overlap prevention (enabled by default). A workflow priority from -10 to 10 orders eligible queued runs, FIFO within a priority. Workflows sharing a nonempty resource name cannot run concurrently; the claimed resource is retained for the active run. Blocked runs stay queued and do not block unrelated eligible runs. Policies apply at claim time, not retroactively. A continually busy high-priority queue can delay lower-priority runs. Limits cover controller workflows, not independently running remote processes.

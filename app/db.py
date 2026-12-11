@@ -72,6 +72,14 @@ CREATE TABLE IF NOT EXISTS jobs (
  enabled INTEGER NOT NULL DEFAULT 1,
  next_run_at TEXT, created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS execution_settings (
+ id INTEGER PRIMARY KEY CHECK(id=1), max_parallel INTEGER NOT NULL,
+ prevent_overlap INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS execution_policies (
+ job_id INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+ priority INTEGER NOT NULL DEFAULT 0, resource TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS workflow_versions (
  job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
  revision INTEGER NOT NULL, snapshot TEXT NOT NULL, actor TEXT NOT NULL,
@@ -307,6 +315,7 @@ def initialize():
             ("runs", "resume_parent_id", "INTEGER REFERENCES runs(id)"),
             ("runs", "resume_context", "TEXT"),
             ("runs", "failure_checkpoint", "TEXT"),
+            ("runs", "claimed_resource", "TEXT NOT NULL DEFAULT ''"),
             ("users", "enabled", "INTEGER NOT NULL DEFAULT 1"),
             ("users", "last_login_at", "TEXT"),
             ("sessions", "auth_method", "TEXT NOT NULL DEFAULT 'standard'"),
@@ -328,6 +337,7 @@ def initialize():
             existing = {row["name"] for row in con.execute("PRAGMA table_info("+table+")")}
             if column not in existing:
                 con.execute("ALTER TABLE "+table+" ADD COLUMN "+column+" "+definition)
+        con.execute("INSERT OR IGNORE INTO execution_settings(id,max_parallel) VALUES (1,?)",(max(1,min(config.WORKERS,8)),))
         con.execute("INSERT OR IGNORE INTO backup_schedule(id) VALUES (1)")
         con.execute("INSERT OR IGNORE INTO backup_external(id) VALUES (1)")
         con.execute("INSERT OR IGNORE INTO backup_alerts(id) VALUES (1)")

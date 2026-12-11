@@ -996,6 +996,35 @@ def planning_forecast(request:Request,hours:int=24,page:int=1,page_size:int=50,q
                 folders=sorted({j['folder'] for j in visible}))
 
 
+from . import execution_policy
+
+
+@app.get('/api/admin/execution-policy')
+def get_execution_policy(request:Request):
+    security.require(request,role='admin')
+    with db.session() as con:
+        jobs=[dict(r) for r in con.execute("SELECT j.id,j.name,j.folder,COALESCE(p.priority,0) AS priority,COALESCE(p.resource,'') AS resource FROM jobs j LEFT JOIN execution_policies p ON p.job_id=j.id ORDER BY j.folder,j.name")]
+        return {'settings':execution_policy.settings(con),'jobs':jobs}
+
+
+@app.put('/api/admin/execution-policy')
+def put_execution_policy(payload:dict[str,Any],request:Request):
+    user=security.require(request,role='admin',mutate=True)
+    try: result=execution_policy.save_settings(payload)
+    except ValueError as exc: raise HTTPException(422,str(exc)) from None
+    db.audit(user['username'],'execution.policy','global',str(payload))
+    return result
+
+
+@app.put('/api/admin/execution-policy/{job_id}')
+def put_job_execution_policy(job_id:int,payload:dict[str,Any],request:Request):
+    user=security.require(request,role='admin',mutate=True)
+    try: execution_policy.save_policy(job_id,payload)
+    except ValueError as exc: raise HTTPException(422,str(exc)) from None
+    db.audit(user['username'],'execution.policy',job_id,str(payload))
+    return {'ok':True}
+
+
 @app.get('/api/jobs')
 def list_jobs(request: Request):
     user=security.require(request)

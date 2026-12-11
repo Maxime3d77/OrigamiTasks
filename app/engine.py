@@ -152,7 +152,7 @@ def enqueue(job, trigger, actor, variables=None):
         return cur.lastrowid
 
 
-from . import maintenance
+from . import maintenance, execution_policy
 
 
 def take():
@@ -160,9 +160,9 @@ def take():
     with db.session() as con:
         con.execute('BEGIN IMMEDIATE')
         if maintenance.restoring(): return None
-        row = con.execute("SELECT * FROM runs WHERE status='queued' ORDER BY id LIMIT 1").fetchone()
+        row = execution_policy.candidate(con)
         if row:
-            result = con.execute("UPDATE runs SET status='running',started_at=? WHERE id=? AND status='queued'", (db.now(),row['id']))
+            result = con.execute("UPDATE runs SET status='running',started_at=?,claimed_resource=? WHERE id=? AND status='queued'", (db.now(),row['admission_resource'],row['id']))
             if result.rowcount:
                 return dict(row)
     return None
@@ -219,11 +219,14 @@ def process(run):
 
 
 def loop():
-    with ThreadPoolExecutor(max_workers=max(1,min(config.WORKERS,8)),thread_name_prefix='origami-step') as pool:
+    # The database controls admission; futures also bound the local pool.
+    with ThreadPoolExecutor(max_workers=8,thread_name_prefix='origami-step') as pool:
+        pending=set()
         while not STOP.is_set():
-            next_run = take()
+            pending={f for f in pending if not f.done()}
+            next_run = take() if len(pending)<8 else None
             if next_run:
-                pool.submit(process,next_run)
+                pending.add(pool.submit(process,next_run))
             else:
                 STOP.wait(0.7)
 
