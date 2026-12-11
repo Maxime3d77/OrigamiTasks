@@ -254,6 +254,9 @@ def loop(root,once=False):
             if once: break
             time.sleep(5)
             continue
+        try:
+            execute(['/usr/bin/python3',str(root/'ops/backup-copy.py'),str(root)],root,timeout=120)
+        except Exception: pass
         # Periodic, passive check: fetch only the pinned origin. Never install
         # updates automatically and never claim "up-to-date" if check failed.
         if not once and allowed_origin and time.monotonic()-last_auto_check>=3600:

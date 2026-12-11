@@ -135,12 +135,13 @@ def prune(retention):
     # Manual exports and older unclassified archives are never deleted.
     with db.session() as con:
         names=[r[0] for r in con.execute("SELECT archive FROM backup_events WHERE trigger='scheduled' AND status='success' ORDER BY id DESC")]
+        protected={r[0] for r in con.execute("SELECT archive FROM backup_copies WHERE status IN ('queued','running','failed')")}
     existing=[]
     for name in dict.fromkeys(names):
         try: existing.append(path_for(name))
         except (ValueError,FileNotFoundError): continue
     for p in existing[retention:]:
-        p.unlink(missing_ok=True)
+        if p.name not in protected: p.unlink(missing_ok=True)
 
 def tick():
     from . import maintenance
@@ -170,6 +171,8 @@ def tick():
             message='Sauvegarde chiffrée créée'
         record_event('scheduled',status,archive,message)
         if status=='success':
+            from . import backup_external
+            backup_external.enqueue(archive)
             try: prune(s['retention'])
             except OSError: message+=' ; rétention en échec'
         with db.session() as con:

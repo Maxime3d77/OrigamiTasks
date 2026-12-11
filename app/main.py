@@ -1835,7 +1835,7 @@ def update_channel(payload:dict[str,Any],request:Request):
     return {'git_branch':branch}
 
 
-from . import backups, zabbix_hooks
+from . import backups, zabbix_hooks, backup_external
 
 
 @app.get('/api/admin/zabbix')
@@ -1882,7 +1882,26 @@ async def zabbix_receive(rule_id:int,request:Request):
 @app.get('/api/admin/backups')
 def list_backups(request:Request):
     security.require(request,role='admin')
-    return {'items':backups.list_backups(),'max_database_bytes':backups.MAX_BYTES,'schedule':backups.settings(),'events':backups.events(),'restore_supported':backups.restore_supported(),'restore_status':backups.restore_status()}
+    return {'items':backups.list_backups(),'max_database_bytes':backups.MAX_BYTES,'schedule':backups.settings(),'events':backups.events(),'restore_supported':backups.restore_supported(),'restore_status':backups.restore_status(),'external':backup_external.settings()}
+
+
+@app.put('/api/admin/backups/external')
+def backup_external_settings(payload:dict[str,Any],request:Request):
+    user=security.require(request,role='admin',mutate=True)
+    try: result=backup_external.save(payload.get('enabled'))
+    except ValueError as exc: raise HTTPException(422,str(exc)) from None
+    db.audit(user['username'],'backup.external.settings','nfs',str(result['enabled']))
+    return result
+
+
+@app.post('/api/admin/backups/{name}/copy')
+def backup_external_copy(name:str,request:Request):
+    user=security.require(request,role='admin',mutate=True)
+    try: backup_external.enqueue(name,force=True)
+    except FileNotFoundError: raise HTTPException(404,'Archive introuvable') from None
+    except ValueError as exc: raise HTTPException(422,str(exc)) from None
+    db.audit(user['username'],'backup.external.copy',name)
+    return {'status':'queued'}
 
 
 @app.put('/api/admin/backups/schedule')
@@ -1905,6 +1924,7 @@ def create_backup(request:Request):
         backups.record_event('manual','failed',message='Sauvegarde impossible')
         raise HTTPException(500,'Sauvegarde impossible ; vérifier le stockage et la clé') from None
     backups.record_event('manual','success',name,'Sauvegarde chiffrée créée')
+    backup_external.enqueue(name)
     db.audit(user['username'],'backup.create',name)
     return {'name':name}
 
