@@ -769,6 +769,36 @@ def list_folders(request:Request):
             'count':counts.get(p,0),'depth':p.count('/')} for p in sorted(paths,key=lambda x:tuple((part.casefold(),part) for part in x.split('/')))]}
 
 
+@app.get('/api/admin/folder-permissions')
+def read_folder_permissions(path:str,request:Request):
+    security.require(request,role='admin')
+    path=folder_path(path)
+    with db.session() as con:
+        if path not in known_folders(con): raise HTTPException(404,'Dossier introuvable')
+        row=con.execute('SELECT acl_json FROM folder_permissions WHERE path=?',(path,)).fetchone()
+    return {'path':path,'acl':security.effective_acl(row[0] if row else {})}
+
+
+@app.put('/api/admin/folder-permissions')
+def save_folder_permissions(payload:dict[str,Any],request:Request):
+    user=security.require(request,role='admin',mutate=True)
+    path=folder_path(payload.get('path'))
+    acl=payload.get('acl')
+    keys={prefix+action for prefix in ('','user_') for action in security.JOB_PERMISSIONS}
+    if not isinstance(acl,dict) or set(acl)!=keys:
+        raise HTTPException(422,'Permissions invalides')
+    for key,values in acl.items():
+        if not isinstance(values,list) or len(values)>100 or any(not isinstance(v,str) or not v.strip() or len(v)>255 or (key.startswith('user_') and (not v.isascii() or not v.isdecimal() or len(v)>18 or int(v)<=0)) for v in values):
+            raise HTTPException(422,'Identifiants de permissions invalides')
+        acl[key]=list(dict.fromkeys(v.strip() for v in values))
+    with db.session() as con:
+        con.execute('BEGIN IMMEDIATE')
+        if path not in known_folders(con): raise HTTPException(404,'Dossier introuvable')
+        con.execute('INSERT INTO folder_permissions(path,acl_json) VALUES (?,?) ON CONFLICT(path) DO UPDATE SET acl_json=excluded.acl_json',(path,json.dumps(acl)))
+    db.audit(user['username'],'folder.permissions',path)
+    return {'path':path,'acl':acl}
+
+
 @app.post('/api/folders')
 def create_folder(payload:dict[str,Any],request:Request):
     user=security.require(request,role='admin',mutate=True)
@@ -800,6 +830,8 @@ def rename_folder(payload:dict[str,Any],request:Request):
         subtree={p for p in paths if p==old or p.startswith(old+'/')}
         destinations={new+p[len(old):] for p in subtree}
         if (paths-subtree)&destinations: raise HTTPException(409,'Collision avec un dossier existant')
+        for src in subtree:
+            con.execute('UPDATE folder_permissions SET path=? WHERE path=?',(new+src[len(old):],src))
         rows=con.execute('SELECT path FROM workflow_folders').fetchall()
         for row in rows:
             src=row['path']
@@ -820,6 +852,7 @@ def remove_folder(request:Request,path:str):
         if old not in known_folders(con): raise HTTPException(404,'Dossier introuvable')
         parent=old.rsplit('/',1)[0] if '/' in old else 'Général'
         con.execute("UPDATE jobs SET folder=? WHERE folder=? OR substr(folder,1,length(?)+1)=?||'/'",(parent,old,old,old))
+        con.execute("DELETE FROM folder_permissions WHERE path=? OR substr(path,1,length(?)+1)=?||'/'",(old,old,old))
         con.execute("DELETE FROM workflow_folders WHERE path=? OR substr(path,1,length(?)+1)=?||'/'",(old,old,old))
     db.audit(user['username'],'folder.delete',old,'workflows déplacés vers '+parent)
     return {'ok':True,'moved_to':parent}
@@ -1292,7 +1325,7 @@ def list_runs(request:Request, page:int=1, page_size:int=200, status:str='', tri
     except ValueError as exc: raise HTTPException(422,str(exc)) from None
     with db.session() as con:
         if user['role']!='admin':
-            allowed=[r['id'] for r in con.execute('SELECT id,acl_json FROM jobs')
+            allowed=[r['id'] for r in con.execute('SELECT id,folder,acl_json FROM jobs')
                      if security.can_job(user,db.obj(r,'acl_json'),'view')]
             if not allowed:
                 return {'items':[], 'total':0, 'page':1, 'page_size':page_size, 'pages':1}
@@ -1303,7 +1336,7 @@ def list_runs(request:Request, page:int=1, page_size:int=200, status:str='', tri
         pages=max(1,(total+page_size-1)//page_size)
         page=min(page,pages)
         rows=con.execute('SELECT id,job_id,job_name,status,trigger,requested_by,queued_at,started_at,finished_at,error,notification_status,notification_error,archived_at FROM runs'+clause+' ORDER BY '+orders[sort]+' LIMIT ? OFFSET ?',params+[page_size,(page-1)*page_size]).fetchall()
-        log_ids={r['id'] for r in con.execute('SELECT id,acl_json FROM jobs') if security.can_job(user,db.obj(r,'acl_json'),'logs')} if user['role']!='admin' else set()
+        log_ids={r['id'] for r in con.execute('SELECT id,folder,acl_json FROM jobs') if security.can_job(user,db.obj(r,'acl_json'),'logs')} if user['role']!='admin' else set()
         items=[]
         for row in rows:
             item=dict(row)
@@ -1380,7 +1413,7 @@ def read_run(run_id:int,request:Request, preview:bool=False):
     with db.session() as con:
         run=con.execute('SELECT id,job_id,job_name,status,trigger,requested_by,queued_at,started_at,finished_at,error,notification_status,notification_error,archived_at FROM runs WHERE id=?',(run_id,)).fetchone()
         if not run: raise HTTPException(404,'Exécution introuvable')
-        job=con.execute('SELECT id,acl_json FROM jobs WHERE id=?',(run['job_id'],)).fetchone()
+        job=con.execute('SELECT id,folder,acl_json FROM jobs WHERE id=?',(run['job_id'],)).fetchone()
         if user['role']!='admin' and not selfservice.can_view_log(con,run_id,user) and (not job or not security.can_job(user,db.obj(job,'acl_json'),'logs')):
             raise HTTPException(403,'Accès refusé')
         steps=con.execute('SELECT id,step_id,name,type,status,attempt,exit_code,output,started_at,finished_at FROM step_runs WHERE run_id=? ORDER BY id',(run_id,)).fetchall()
@@ -1411,7 +1444,7 @@ def cancel_run(run_id:int,request:Request):
         con.execute('BEGIN IMMEDIATE')
         run=con.execute('SELECT job_id,status FROM runs WHERE id=?',(run_id,)).fetchone()
         if not run: raise HTTPException(404,'Exécution introuvable')
-        job=con.execute('SELECT id,acl_json FROM jobs WHERE id=?',(run['job_id'],)).fetchone()
+        job=con.execute('SELECT id,folder,acl_json FROM jobs WHERE id=?',(run['job_id'],)).fetchone()
         if user['role']!='admin' and not selfservice.owned(con,run_id,user) and (not job or not security.can_job(user,db.obj(job,'acl_json'),'cancel')):
             raise HTTPException(403,'Arrêt non autorisé')
         status=run['status']
@@ -1434,7 +1467,7 @@ def read_live_run(run_id:int,request:Request):
     with db.session() as con:
         run=con.execute('SELECT job_id,status FROM runs WHERE id=?',(run_id,)).fetchone()
         if not run: raise HTTPException(404,'Exécution introuvable')
-        job=con.execute('SELECT id,acl_json FROM jobs WHERE id=?',(run['job_id'],)).fetchone()
+        job=con.execute('SELECT id,folder,acl_json FROM jobs WHERE id=?',(run['job_id'],)).fetchone()
         if user['role']!='admin' and not selfservice.can_view_log(con,run_id,user) and (not job or not security.can_job(user,db.obj(job,'acl_json'),'logs')):
             raise HTTPException(403,'Accès refusé')
     return {'status':run['status'],'active':live_logs.snapshot(run_id) if run['status'] in ('running','cancelling') else None}
@@ -1446,7 +1479,7 @@ def download_step_log(run_id:int,step_run_id:int,request:Request, inline:bool=Fa
     with db.session() as con:
         run=con.execute('SELECT job_id FROM runs WHERE id=?',(run_id,)).fetchone()
         if not run: raise HTTPException(404,'Exécution introuvable')
-        job=con.execute('SELECT id,acl_json FROM jobs WHERE id=?',(run['job_id'],)).fetchone()
+        job=con.execute('SELECT id,folder,acl_json FROM jobs WHERE id=?',(run['job_id'],)).fetchone()
         if user['role']!='admin' and not selfservice.can_view_log(con,run_id,user) and (not job or not security.can_job(user,db.obj(job,'acl_json'),'logs')):
             raise HTTPException(403,'Accès refusé')
         step=con.execute('SELECT output FROM step_runs WHERE run_id=? AND id=?',(run_id,step_run_id)).fetchone()
@@ -1459,7 +1492,7 @@ def download_step_log(run_id:int,step_run_id:int,request:Request, inline:bool=Fa
 def summary(request:Request):
     user=security.require(request)
     with db.session() as con:
-        jobs=[db.obj(x,'acl_json') for x in con.execute('SELECT id,acl_json,enabled FROM jobs')]
+        jobs=[db.obj(x,'acl_json') for x in con.execute('SELECT id,folder,acl_json,enabled FROM jobs')]
         visible={x['id'] for x in jobs if security.can_job(user,x,'view')}
         where=['archived_at IS NULL'];params=[]
         if user['role']!='admin':

@@ -208,6 +208,23 @@ def effective_acl(acl):
     return result
 
 
+def inherited_acl(job):
+    acl=effective_acl(job.get('acl_json'))
+    folder=job.get('folder')
+    if not folder:
+        return acl
+    from . import db
+    parts=folder.split('/')
+    paths=['/'.join(parts[:i]) for i in range(1,len(parts)+1)]
+    with db.session() as con:
+        rows=con.execute('SELECT acl_json FROM folder_permissions WHERE path IN ('+','.join('?' for _ in paths)+')',paths).fetchall()
+    for row in rows:
+        inherited=effective_acl(row['acl_json'])
+        for key in acl:
+            acl[key]=list(dict.fromkeys(acl[key]+inherited[key]))
+    return acl
+
+
 def can_job(user, job, action='view'):
     if user['role']=='admin':
         return True
@@ -215,7 +232,7 @@ def can_job(user, job, action='view'):
         return False
     if action in ('run','edit','cancel') and user['role']!='operator':
         return False
-    acl=effective_acl(job.get('acl_json'))
+    acl=inherited_acl(job)
     groups={g.lower() for g in user.get('groups_json',[])}
     uid=str(user.get('id',''))
     def granted(perm):

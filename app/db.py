@@ -78,6 +78,9 @@ CREATE TABLE IF NOT EXISTS workflow_versions (
  comment TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL,
  PRIMARY KEY(job_id,revision)
 );
+CREATE TABLE IF NOT EXISTS folder_permissions (
+ path TEXT PRIMARY KEY, acl_json TEXT NOT NULL DEFAULT '{}'
+);
 CREATE TABLE IF NOT EXISTS workflow_folders (
  id INTEGER PRIMARY KEY,
  path TEXT NOT NULL UNIQUE,
