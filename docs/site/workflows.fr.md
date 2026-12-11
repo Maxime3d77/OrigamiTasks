@@ -106,3 +106,6 @@ L'administrateur gère les workflows, le coffre et les datacenters. L'opérateur
 
 ### Historique des versions
 Les administrateurs peuvent ouvrir Historique sur une carte workflow, comparer une révision à la définition actuelle et la restaurer. Les workflows existants reçoivent une version initiale automatiquement. L’enregistrement publie immédiatement ; la restauration conserve les ACL actuelles et désactive le workflow jusqu’à vérification. Les références du coffre sont conservées, pas son contenu déchiffré. La suppression du workflow supprime son historique. Le mode brouillon n’est pas encore disponible.
+
+### Reprise d’une exécution en échec
+Un administrateur peut reprendre une étape en échec terminal depuis un point de reprise enregistré. Une nouvelle exécution liée conserve les variables et résultats précédents ; tout retour vers une étape déjà réussie est bloqué. Le workflow doit rester actif, avec étapes et notifications inchangées. Seuls les échecs enregistrés après cette mise à jour, avec branche d’échec terminale et contexte inférieur ou égal à 2 Mio, sont éligibles. Les exécutions du portail, interrompues et reprises en double sont exclues. Les workflows dépendants ne sont pas déclenchés automatiquement par une reprise. Vérifier les effets distants partiels avant confirmation.

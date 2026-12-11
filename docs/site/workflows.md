@@ -105,3 +105,6 @@ Admins manage jobs, vault and datacenters. Operators may run/edit jobs only when
 
 ### Revision history
 Administrators can open History on a workflow card, compare a saved revision with the current definition, and restore it. Existing workflows receive an initial snapshot automatically. Saves publish immediately; restoration preserves current ACLs and disables the workflow until reviewed. Vault references are saved, not decrypted vault contents. Deleting a workflow deletes its revision history. Drafts are not yet supported.
+
+### Resume a failed execution
+Administrators can resume a terminal failed step from a saved execution checkpoint. A new linked run retains the previous variables and step results; a graph edge returning to a previously successful step is blocked. The workflow must remain enabled and its steps and notifications unchanged. Only failures recorded after this upgrade, with a terminal failure edge and a checkpoint under 2 MiB, are supported. Portal runs, interrupted runs and duplicate resumes are excluded. Dependent workflows are not automatically triggered by a resumed run. Review partial remote effects before confirming.

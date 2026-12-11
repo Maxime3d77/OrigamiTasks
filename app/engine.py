@@ -32,7 +32,7 @@ def evaluate_condition(rule, ctx):
     return False
 
 
-def run_graph(steps, run_id, step_exec=executor.execute, variables=None, job_id=None, cancel_check=None, job_name=None):
+def run_graph(steps, run_id, step_exec=executor.execute, variables=None, job_id=None, cancel_check=None, job_name=None, resume=None):
     """Return terminal status. Loops cap at 200 transitions to prevent accidents."""
     cancelled=cancel_check or (lambda:False)
     if cancelled():
@@ -44,6 +44,13 @@ def run_graph(steps, run_id, step_exec=executor.execute, variables=None, job_id=
     failure_targets = {s.get('on_failure') for s in steps}
     ctx = {'run_id': run_id, 'job_id': job_id, 'job_name': job_name, 'work_status': 'running', 'started_monotonic': time.monotonic(), 'cancel_check': cancel_check, 'steps': {}, 'last': {}, 'variables': dict(variables or {})}
     current = order[0]
+    completed=set()
+    protected=set()
+    if resume:
+        current=resume['step']
+        ctx.update({k:resume[k] for k in ('steps','last','variables','work_status')})
+        protected=set(resume['completed'])
+        completed=set(protected)
     for _ in range(200):
         if cancelled():
             return 'cancelled','Annulation demandée : aucune nouvelle étape lancée'
@@ -53,6 +60,8 @@ def run_graph(steps, run_id, step_exec=executor.execute, variables=None, job_id=
             return 'failed', 'Branche d’échec atteinte'
         if current not in lookup:
             return 'failed', f'Étape inconnue {current}'
+        if current in protected:
+            return 'failed','Reprise bloquée : le graphe revient vers une étape déjà réussie'
         step = lookup[current]
         index = order.index(current)
         # An implicit success edge must not enter an explicitly declared failure branch.
@@ -62,6 +71,11 @@ def run_graph(steps, run_id, step_exec=executor.execute, variables=None, job_id=
             ctx['steps'][current] = {'status':'skipped','exit_code':0,'output':''}
             current = step.get('on_success') or default_next
             continue
+        # Serialize before executing: no live callbacks, wall clock or decrypted
+        # credentials are stored in the resumable context.
+        checkpoint=json.dumps(dict(step=current,completed=sorted(completed),
+                                   **{k:ctx[k] for k in ('steps','last','variables','work_status')}),
+                              ensure_ascii=False)
         attempts = min(max(int(step.get('retries',0)), 0), 5) + 1
         result = None
         for attempt in range(1, attempts+1):
@@ -97,6 +111,14 @@ def run_graph(steps, run_id, step_exec=executor.execute, variables=None, job_id=
                 while time.monotonic()<deadline:
                     if cancelled(): return 'cancelled','Annulation pendant le délai de nouvelle tentative'
                     time.sleep(min(.2,max(0,deadline-time.monotonic())))
+        if result['status']=='success':
+            completed.add(current)
+        elif result['status']=='failed' and (step.get('on_failure') or 'FAIL')=='FAIL':
+            # Only a terminal failure is resumable: do not reconstruct an
+            # ambiguous failure branch or replay steps already completed.
+            if current not in completed and len(checkpoint.encode('utf-8'))<=2*1024*1024:
+                with db.session() as con:
+                    con.execute('UPDATE runs SET failure_checkpoint=? WHERE id=?',(checkpoint,run_id))
         if result['status'] == 'success' and step.get('type') == 'set_variable':
             name = str(step.get('config',{}).get('name','')).strip()
             if name and len(name) <= 64:
@@ -151,7 +173,7 @@ def process(run):
         return stopped
     try:
         steps = json.loads(run['steps_snapshot'])
-        status, error = run_graph(steps, run['id'],variables=json.loads(run.get('variables_json') or '{}'),job_id=run.get('job_id'),cancel_check=cancel_check,job_name=run.get('job_name'))
+        status, error = run_graph(steps, run['id'],variables=json.loads(run.get('variables_json') or '{}'),job_id=run.get('job_id'),cancel_check=cancel_check,job_name=run.get('job_name'),resume=json.loads(run.get('resume_context') or 'null'))
     except Exception as exc:
         status,error = 'failed',f'Erreur moteur: {type(exc).__name__}'
     with db.session() as con:
@@ -167,7 +189,7 @@ def process(run):
             "WHERE id=? AND status IN ('running','cancelling')",
             (status,error,db.now(),run['id'])
         )
-        if changed.rowcount and status!='cancelled' and run.get('trigger')!='portal':
+        if changed.rowcount and status!='cancelled' and run.get('trigger') not in ('portal','resume'):
             dependencies.enqueue_followups(
                 con,source_run_id=run['id'],source_job_id=run['job_id'],
                 status=status)

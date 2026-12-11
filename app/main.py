@@ -1307,6 +1307,38 @@ def archive_run_history(payload:dict[str,Any],request:Request):
     return {'count':changed}
 
 
+def resume_candidate(con,run):
+    if not run or run['status']!='failed' or not run['failure_checkpoint'] or run['trigger']=='portal' or not run['job_id']:
+        return None
+    if con.execute('SELECT 1 FROM runs WHERE resume_parent_id=?',(run['id'],)).fetchone():
+        return None
+    job=con.execute('SELECT * FROM jobs WHERE id=?',(run['job_id'],)).fetchone()
+    if not job or not job['enabled']:
+        return None
+    if json.loads(job['steps_json'])!=json.loads(run['steps_snapshot']) or json.loads(job['notification_json'])!=json.loads(run['notification_json']):
+        return None
+    checkpoint=json.loads(run['failure_checkpoint'])
+    return checkpoint if checkpoint['step'] not in checkpoint['completed'] else None
+
+
+@app.post('/api/runs/{run_id}/resume')
+def resume_run(run_id:int,payload:dict[str,Any],request:Request):
+    user=security.require(request,role='admin',mutate=True)
+    if payload.get('confirmed') is not True:
+        raise HTTPException(422,'Confirmation explicite requise')
+    with db.session() as con:
+        con.execute('BEGIN IMMEDIATE')
+        run=con.execute('SELECT * FROM runs WHERE id=?',(run_id,)).fetchone()
+        if not run: raise HTTPException(404,'Exécution introuvable')
+        checkpoint=resume_candidate(con,run)
+        if not checkpoint: raise HTTPException(409,'Reprise indisponible : historique, définition ou état incompatible')
+        cur=con.execute('INSERT INTO runs (job_id,job_name,steps_snapshot,variables_json,notification_json,trigger,requested_by,queued_at,status,resume_parent_id,resume_context) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+                        (run['job_id'],run['job_name'],run['steps_snapshot'],run['variables_json'],run['notification_json'],'resume',user['username'],db.now(),'queued',run_id,run['failure_checkpoint']))
+        new_id=cur.lastrowid
+    db.audit(user['username'],'run.resume',new_id,'Source #'+str(run_id)+' · '+checkpoint['step'])
+    return {'run_id':new_id}
+
+
 @app.get('/api/runs/{run_id}')
 def read_run(run_id:int,request:Request, preview:bool=False):
     user=security.require(request)
@@ -1318,6 +1350,11 @@ def read_run(run_id:int,request:Request, preview:bool=False):
             raise HTTPException(403,'Accès refusé')
         steps=con.execute('SELECT id,step_id,name,type,status,attempt,exit_code,output,started_at,finished_at FROM step_runs WHERE run_id=? ORDER BY id',(run_id,)).fetchall()
         portal_owned=bool(selfservice.owned(con,run_id,user))
+        resume_info=None
+        parent=con.execute('SELECT resume_parent_id FROM runs WHERE id=?',(run_id,)).fetchone()[0]
+        if user['role']=='admin':
+            candidate=resume_candidate(con,con.execute('SELECT * FROM runs WHERE id=?',(run_id,)).fetchone())
+            if candidate: resume_info={'step':candidate['step'],'completed_count':len(candidate['completed'])}
     if preview:
         from . import console_logs
         items=[]
@@ -1328,8 +1365,8 @@ def read_run(run_id:int,request:Request, preview:bool=False):
             if item['output_preview']:
                 item['output']=console_logs.limit_text(item['output'],40000)
             items.append(item)
-        return dict(run,portal_owned=portal_owned,steps=items)
-    return dict(run,portal_owned=portal_owned,steps=[dict(s) for s in steps])
+        return dict(run,portal_owned=portal_owned,steps=items,resume=resume_info,resume_parent_id=parent)
+    return dict(run,portal_owned=portal_owned,steps=[dict(s) for s in steps],resume=resume_info,resume_parent_id=parent)
 
 
 @app.post('/api/runs/{run_id}/cancel')
