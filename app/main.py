@@ -1788,6 +1788,30 @@ def list_users(request:Request):
         return {'items':[local_accounts.present(con,x) for x in users]}
 
 
+@app.get('/api/admin/effective-permissions')
+def effective_permissions(request:Request,user_id:int,q:str='',page:int=1,page_size:int=50):
+    security.require(request,role='admin')
+    if page<1 or page_size not in (15,50,100,200) or len(q)>150:
+        raise HTTPException(422,'Filtres invalides')
+    with db.session() as con:
+        row=con.execute('SELECT * FROM users WHERE id=?',(user_id,)).fetchone()
+        if not row: raise HTTPException(404,'Utilisateur introuvable')
+        user=dict(row,groups_json=local_accounts.effective_groups(con,row))
+        folder_acls={r['path']:r['acl_json'] for r in con.execute('SELECT path,acl_json FROM folder_permissions')}
+        jobs=[db.obj(r,'acl_json') for r in con.execute('SELECT id,name,folder,acl_json FROM jobs ORDER BY folder,name,id')]
+    counts={p:0 for p in security.JOB_PERMISSIONS}
+    items=[]
+    for job in jobs:
+        rights=security.explain_permissions(user,job,folder_acls)
+        for p in counts: counts[p]+=int(rights[p]['allowed'])
+        if not q or q.casefold() in (job['name']+' '+job['folder']).casefold():
+            items.append({'id':job['id'],'name':job['name'],'folder':job['folder'],'rights':rights})
+    total=len(items)
+    pages=max(1,(total+page_size-1)//page_size)
+    page=min(page,pages)
+    return {'user':{'id':user['id'],'username':user['username'],'role':user['role'],'enabled':bool(user['enabled']),'groups':user['groups_json']},'counts':counts,'total_jobs':len(jobs),'total':total,'page':page,'pages':pages,'items':items[(page-1)*page_size:page*page_size]}
+
+
 @app.post('/api/users')
 def create_local_user(payload:dict[str,Any],request:Request):
     actor=security.require(request,role='admin',mutate=True)

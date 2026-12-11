@@ -112,3 +112,6 @@ Un administrateur peut reprendre une étape en échec terminal depuis un point d
 
 ### Vue planification
 La rubrique Planification prévoit les workflows actifs à déclenchement horaire sur 6 heures à 7 jours, selon les droits de consultation. Filtres par dossier, nom/tag et type, résultats paginés et nombre de déclenchements par heure. La prévision est en lecture seule et plafonnée à 20 000 occurrences ; les totaux tronqués sont des minima. Les déclenchements manuels, dépendances et webhooks sont exclus. Les chiffres estiment les lancements, pas la durée ni la concurrence réelle. Les échéances en retard apparaissent une fois puis sont projetées à partir de maintenant.
+
+### Permissions de dossier et droits effectifs
+Les administrateurs peuvent attribuer des droits additifs par utilisateur ou groupe sur les dossiers ; les descendants les héritent et un champ vide ne révoque pas les droits parents. Le renommage conserve les droits de dossier et la suppression les retire. Dans Utilisateurs & droits, le simulateur évalue tous les workflows pour un compte enregistré, y compris les comptes désactivés, le rôle global et les droits directs ou hérités. Les groupes LDAP et SSO reflètent la dernière identité enregistrée et les groupes locaux actuels, pas une interrogation directe de l’annuaire. Le simulateur n’usurpe aucune identité et ne lance aucun workflow.

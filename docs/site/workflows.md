@@ -111,3 +111,6 @@ Administrators can resume a terminal failed step from a saved execution checkpoi
 
 ### Planning overview
 The Planning page forecasts enabled time-based workflows over 6 hours to 7 days, respecting workflow visibility permissions. Filter by folder, name/tag and schedule type, with paginated results and hourly trigger counts. The forecast is read-only and capped at 20,000 occurrences; truncated totals are lower bounds. Manual, dependency and webhook triggers are excluded. Counts estimate dispatches, not runtime or actual concurrency. Overdue schedules are shown once and projected from now.
+
+### Folder permissions and effective access
+Administrators can grant additive user or group permissions on folders; descendants inherit them, and empty child grants do not deny parent access. Folder renames preserve folder grants, while deletion removes them. In Users & rights, the permissions simulator evaluates all workflows for a selected stored account, including disabled accounts, global roles, direct and inherited grants. LDAP and SSO groups reflect the last stored identity plus current local memberships, not a live directory query. The simulator never impersonates the account or executes workflows.

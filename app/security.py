@@ -208,7 +208,7 @@ def effective_acl(acl):
     return result
 
 
-def inherited_acl(job):
+def inherited_acl(job, folder_acls=None):
     acl=effective_acl(job.get('acl_json'))
     folder=job.get('folder')
     if not folder:
@@ -216,23 +216,24 @@ def inherited_acl(job):
     from . import db
     parts=folder.split('/')
     paths=['/'.join(parts[:i]) for i in range(1,len(parts)+1)]
-    with db.session() as con:
-        rows=con.execute('SELECT acl_json FROM folder_permissions WHERE path IN ('+','.join('?' for _ in paths)+')',paths).fetchall()
-    for row in rows:
-        inherited=effective_acl(row['acl_json'])
+    if folder_acls is None:
+        with db.session() as con:
+            folder_acls={r['path']:r['acl_json'] for r in con.execute('SELECT path,acl_json FROM folder_permissions WHERE path IN ('+','.join('?' for _ in paths)+')',paths)}
+    for path in paths:
+        inherited=effective_acl(folder_acls.get(path,{}))
         for key in acl:
             acl[key]=list(dict.fromkeys(acl[key]+inherited[key]))
     return acl
 
 
-def can_job(user, job, action='view'):
+def can_job(user, job, action='view', folder_acls=None):
     if user['role']=='admin':
         return True
     if action not in JOB_PERMISSIONS or user['role'] not in ('viewer','operator'):
         return False
     if action in ('run','edit','cancel') and user['role']!='operator':
         return False
-    acl=inherited_acl(job)
+    acl=inherited_acl(job,folder_acls)
     groups={g.lower() for g in user.get('groups_json',[])}
     uid=str(user.get('id',''))
     def granted(perm):
@@ -244,8 +245,40 @@ def can_job(user, job, action='view'):
     return granted(action)
 
 
-def job_permissions(user, job):
-    return {action:can_job(user,job,action) for action in JOB_PERMISSIONS}
+def job_permissions(user, job, folder_acls=None):
+    if folder_acls is None and user['role']!='admin' and job.get('folder'):
+        with db.session() as con:
+            folder_acls={r['path']:r['acl_json'] for r in con.execute('SELECT path,acl_json FROM folder_permissions')}
+    return {action:can_job(user,job,action,folder_acls) for action in JOB_PERMISSIONS}
+
+
+def explain_permissions(user,job,folder_acls):
+    """Use the authorization evaluator, including role restrictions and implied grants."""
+    result=job_permissions(user,job,folder_acls)
+    if not user.get('enabled',True):
+        return {p:{'allowed':False,'sources':[],'reason':'Compte désactivé'} for p in JOB_PERMISSIONS}
+    if user['role']=='admin':
+        return {p:{'allowed':True,'sources':[{'type':'role','name':'Administrateur global'}],'reason':''} for p in JOB_PERMISSIONS}
+    groups={g.casefold() for g in user.get('groups_json',[])}
+    uid=str(user.get('id',''))
+    sources=[('workflow',job['name'],job.get('acl_json'))]
+    parts=job.get('folder','').split('/')
+    for i in range(1,len(parts)+1):
+        path='/'.join(parts[:i])
+        if path in folder_acls: sources.append(('folder',path,folder_acls[path]))
+    out={}
+    for action,allowed in result.items():
+        matches=[]
+        if allowed:
+            rights=JOB_PERMISSIONS if action=='view' else ('run','edit') if action=='run' else (action,)
+            for kind,name,raw in sources:
+                acl=effective_acl(raw)
+                for perm in rights:
+                    matches.extend({'type':kind,'name':name,'grant':perm,'principal':g,'principal_type':'group'} for g in acl[perm] if g.casefold() in groups)
+                    if uid and uid in acl['user_'+perm]:
+                        matches.append({'type':kind,'name':name,'grant':perm,'principal':uid,'principal_type':'user'})
+        out[action]={'allowed':allowed,'sources':matches,'reason':'' if allowed else ('Rôle global insuffisant' if action in ('run','edit','cancel') and user['role']!='operator' else 'Aucune autorisation')}
+    return out
 
 
 def present_user(user):
