@@ -30,9 +30,9 @@ def path_for(name):
 
 def list_backups():
     with db.session() as con:
-        try: automatic={r[0] for r in con.execute("SELECT archive FROM backup_events WHERE trigger='scheduled' AND status='success'")}
-        except sqlite3.OperationalError: automatic=set()
-    return [{'name':p.name,'bytes':p.stat().st_size,'trigger':'scheduled' if p.name in automatic else 'manual',
+        try: origins={r[0]:r[1] for r in con.execute("SELECT archive,trigger FROM backup_events WHERE status='success' AND archive!='' ORDER BY id")}
+        except sqlite3.OperationalError: origins={}
+    return [{'name':p.name,'bytes':p.stat().st_size,'trigger':origins.get(p.name,'manual'),
              'created_at':datetime.fromtimestamp(p.stat().st_mtime,timezone.utc).isoformat()}
             for p in sorted(directory().iterdir(),reverse=True)
             if NAME.fullmatch(p.name) and not p.is_symlink() and p.is_file()]
@@ -188,11 +188,14 @@ def start():
 
 
 def verify(name):
+    return verify_path(path_for(name),name)
+
+
+def verify_path(p,name):
     """Authenticate and inspect an archive without changing the live database."""
     if not LOCK.acquire(blocking=False):
         raise ValueError('Une sauvegarde ou vérification est déjà en cours')
     try:
-        p=path_for(name)
         if p.stat().st_size>MAX_BYTES*2:
             raise ValueError('Archive trop volumineuse')
         from cryptography.fernet import InvalidToken
@@ -221,3 +224,12 @@ def verify(name):
         return {'name':name,'valid':True,'database_bytes':len(raw),'counts':counts,'verified_at':db.now()}
     finally:
         LOCK.release()
+
+
+def import_archive(source):
+    name='origami-'+utc_now().strftime('%Y%m%dT%H%M%SZ')+'-'+token_hex(6)+'.fernet'
+    result=verify_path(source,name)
+    os.chmod(source,0o600)
+    os.replace(source,directory()/name)
+    record_event('import','success',name,'Archive importée et vérifiée')
+    return result

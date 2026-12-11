@@ -56,3 +56,6 @@ Administration → Sauvegardes permet à un administrateur de créer et téléch
 
 ### Vérifier une archive avant récupération
 Le bouton Vérifier authentifie et déchiffre l’archive avec la clé actuelle, contrôle intégrité et références SQLite, et affiche les nombres de workflows, utilisateurs, connexions, exécutions et révisions. Aucune base active n’est remplacée. Pour une récupération hors ligne, utiliser une instance de recette isolée, avec la même clé, sans accès aux cibles de production ; arrêter le moteur et le service hôte avant remplacement. Les sauvegardes peuvent contenir des tâches en attente et des planifications actives. Une restauration automatisée n’est pas encore proposée.
+
+### Importer une archive téléchargée
+Administration → Sauvegardes → Importer une sauvegarde accepte les fichiers .fernet authentifiés avec la VAULT_KEY actuelle. Le fichier est vérifié avant stockage sous un nouveau nom généré par le serveur. L’import ne modifie pas la base active et les archives importées ne sont pas supprimées par la rétention automatique. Limite de fichier : 256 Mio ; limite SQLite déchiffrée : 128 Mio. Adapter si nécessaire la limite de requête du reverse proxy.

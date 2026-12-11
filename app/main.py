@@ -1903,6 +1903,30 @@ def create_backup(request:Request):
     return {'name':name}
 
 
+@app.post('/api/admin/backups/import')
+async def import_backup(request:Request):
+    user=security.require(request,role='admin',mutate=True)
+    import tempfile
+    from starlette.concurrency import run_in_threadpool
+    if request.headers.get('content-type','').split(';')[0]!='application/octet-stream':
+        raise HTTPException(415,'Fichier chiffré attendu')
+    with tempfile.TemporaryDirectory(prefix='import-',dir=backups.directory()) as tmp:
+        path=Path(tmp)/'archive.fernet'
+        size=0
+        with path.open('xb') as stream:
+            async for chunk in request.stream():
+                size+=len(chunk)
+                if size>backups.MAX_BYTES*2:
+                    raise HTTPException(413,'Archive trop volumineuse')
+                stream.write(chunk)
+        try: result=await run_in_threadpool(backups.import_archive,path)
+        except ValueError as exc:
+            db.audit(user['username'],'backup.import.failed','archive',str(exc))
+            raise HTTPException(422,str(exc)) from None
+    db.audit(user['username'],'backup.import',result['name'])
+    return result
+
+
 @app.post('/api/admin/backups/{name}/verify')
 def verify_backup(name:str,request:Request):
     user=security.require(request,role='admin',mutate=True)

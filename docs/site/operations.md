@@ -56,3 +56,6 @@ Administration → Backups allows administrators to create and download a consis
 
 ### Verify an archive before recovery
 Verify authenticates and decrypts the archive using the current key, checks SQLite integrity and foreign keys, and displays counts of workflows, users, connections, runs and revisions. The live database is unchanged. For offline recovery use an isolated staging instance with the matching key and no access to production targets; stop the engine and host maintenance service before replacement. Backups may contain queued tasks and active schedules. Automated restoration is not yet provided.
+
+### Import a downloaded archive
+Administration → Backups → Import accepts .fernet files authenticated with the current VAULT_KEY. The file is verified before storage under a fresh server-generated name. Import does not replace the live database and imported archives are exempt from automatic retention. File limit: 256 MiB; decrypted SQLite limit: 128 MiB. Adjust the reverse proxy request size limit if needed.
