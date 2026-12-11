@@ -776,7 +776,13 @@ def read_folder_permissions(path:str,request:Request):
     with db.session() as con:
         if path not in known_folders(con): raise HTTPException(404,'Dossier introuvable')
         row=con.execute('SELECT acl_json FROM folder_permissions WHERE path=?',(path,)).fetchone()
-    return {'path':path,'acl':security.effective_acl(row[0] if row else {})}
+        parents=[]
+        parts=path.split('/')
+        for i in range(1,len(parts)):
+            parent='/'.join(parts[:i])
+            grant=con.execute('SELECT acl_json FROM folder_permissions WHERE path=?',(parent,)).fetchone()
+            if grant: parents.append({'path':parent,'acl':security.effective_acl(grant[0])})
+    return {'path':path,'acl':security.effective_acl(row[0] if row else {}),'parents':parents}
 
 
 @app.put('/api/admin/folder-permissions')
@@ -795,7 +801,7 @@ def save_folder_permissions(payload:dict[str,Any],request:Request):
         con.execute('BEGIN IMMEDIATE')
         if path not in known_folders(con): raise HTTPException(404,'Dossier introuvable')
         con.execute('INSERT INTO folder_permissions(path,acl_json) VALUES (?,?) ON CONFLICT(path) DO UPDATE SET acl_json=excluded.acl_json',(path,json.dumps(acl)))
-    db.audit(user['username'],'folder.permissions',path)
+    db.audit(user['username'],'folder.permissions',path,'Droits directs mis à jour')
     return {'path':path,'acl':acl}
 
 
@@ -1074,6 +1080,9 @@ def update_job(job_id: int,payload:dict[str,Any],request: Request):
             dependencies.validate(con,new_schedule,job_id=job_id)
         except dependencies.DependencyError as exc:
             raise HTTPException(422,str(exc)) from None
+        # A folder move can grant inherited access to other principals.
+        if user['role'] != 'admin' and fields['folder']!=old['folder']:
+            raise HTTPException(403,'Déplacement de workflow réservé aux administrateurs')
         # Operators cannot grant new ACLs or edit existing ACLs, only admins.
         if user['role'] != 'admin':
             if any(s.get('type') in ('proxmox','agent','directory') for s in old['steps_json']+payload['steps_json']):

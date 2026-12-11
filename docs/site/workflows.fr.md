@@ -115,3 +115,5 @@ La rubrique Planification prévoit les workflows actifs à déclenchement horair
 
 ### Permissions de dossier et droits effectifs
 Les administrateurs peuvent attribuer des droits additifs par utilisateur ou groupe sur les dossiers ; les descendants les héritent et un champ vide ne révoque pas les droits parents. Le renommage conserve les droits de dossier et la suppression les retire. Dans Utilisateurs & droits, le simulateur évalue tous les workflows pour un compte enregistré, y compris les comptes désactivés, le rôle global et les droits directs ou hérités. Les groupes LDAP et SSO reflètent la dernière identité enregistrée et les groupes locaux actuels, pas une interrogation directe de l’annuaire. Le simulateur n’usurpe aucune identité et ne lance aucun workflow.
+
+L’éditeur de permissions de dossier propose désormais des sélecteurs multiples avec recherche des utilisateurs et groupes, les droits directs nommés et les droits hérités en lecture seule avec le chemin parent. Seuls les administrateurs globaux peuvent déplacer un workflow, car son déplacement peut modifier les droits hérités.
