@@ -62,3 +62,6 @@ Administration → Backups → Import accepts .fernet files authenticated with t
 
 ### Offline restoration from the console
 After updating, restart the host maintenance unit (`systemctl restart origamitasks-update.service`) once to load the new worker. The Restore action verifies local or imported archives and requires typing RESTAURER. Stop active workflows and agent operations first. The worker stops the container, creates an encrypted safety backup, prepares and migrates a staged database, invalidates sessions, interrupts queued work, disables workflows, Zabbix rules and backup scheduling, then replaces SQLite and restarts the container. A failed restart triggers a rollback attempt. Keep the original vault key and an independent backup; test in staging before production. External effects already performed cannot be rolled back.
+
+### Restore maintenance barrier
+While a restore request or rollback database exists, API operations (except health) and new queue claims are suspended. A maintenance worker interrupted during restore attempts to recover the previous database instead of replaying the restore. A remaining rollback database keeps the barrier active for host inspection. Restart the host worker after installing this release. The import endpoint permits its documented 256 MiB encrypted file limit; proxy limits still apply.

@@ -41,9 +41,15 @@ STATIC = Path(__file__).resolve().parent.parent / 'static'
 app.mount('/assets', StaticFiles(directory=STATIC), name='assets')
 
 
+from . import maintenance
+
+
 @app.middleware('http')
 async def browser_security(request, call_next):
-    if request.headers.get('content-length') and int(request.headers['content-length']) > 2_000_000:
+    if maintenance.restoring() and request.url.path.startswith('/api') and request.url.path!='/api/health':
+        return JSONResponse({'detail':'Restauration en cours : opérations suspendues'},status_code=503,headers={'Retry-After':'15','Cache-Control':'no-store'})
+    limit=256*1024*1024 if request.url.path=='/api/admin/backups/import' and request.method=='POST' else 2_000_000
+    if request.headers.get('content-length') and int(request.headers['content-length']) > limit:
         return JSONResponse({'detail':'Corps de requête trop volumineux'},status_code=413)
     response = await call_next(request)
     response.headers['X-Content-Type-Options'] = 'nosniff'

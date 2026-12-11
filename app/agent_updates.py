@@ -185,9 +185,14 @@ def _remote(job):
     finally:
         client.close()
 
+from . import maintenance
+
+
 def process_one():
+    if maintenance.restoring(): return False
     with db.session() as con:
         con.execute("BEGIN IMMEDIATE")
+        if maintenance.restoring(): return False
         row=con.execute("SELECT * FROM agent_update_jobs WHERE status='queued' ORDER BY id LIMIT 1").fetchone()
         if not row:return False
         job=dict(row)

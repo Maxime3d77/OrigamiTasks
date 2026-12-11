@@ -152,8 +152,14 @@ def enqueue(job, trigger, actor, variables=None):
         return cur.lastrowid
 
 
+from . import maintenance
+
+
 def take():
+    if maintenance.restoring(): return None
     with db.session() as con:
+        con.execute('BEGIN IMMEDIATE')
+        if maintenance.restoring(): return None
         row = con.execute("SELECT * FROM runs WHERE status='queued' ORDER BY id LIMIT 1").fetchone()
         if row:
             result = con.execute("UPDATE runs SET status='running',started_at=? WHERE id=? AND status='queued'", (db.now(),row['id']))

@@ -81,8 +81,14 @@ def check_schedule(schedule, after=None):
     return (base + timedelta(seconds=every * UNITS[unit])).isoformat(timespec='seconds')
 
 
+from . import maintenance
+
+
 def tick():
+    if maintenance.restoring(): return None
     with db.session() as con:
+        con.execute('BEGIN IMMEDIATE')
+        if maintenance.restoring(): return None
         rows = con.execute('SELECT * FROM jobs WHERE enabled=1 AND next_run_at IS NOT NULL AND next_run_at<=? ORDER BY id', (db.now(),)).fetchall()
         for job in rows:
             schedule = json.loads(job['schedule_json'])

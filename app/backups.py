@@ -143,12 +143,15 @@ def prune(retention):
         p.unlink(missing_ok=True)
 
 def tick():
+    from . import maintenance
+    if maintenance.restoring(): return
     if not SCHEDULE_LOCK.acquire(blocking=False):
         return
     try:
         now=utc_now()
         with db.session() as con:
             con.execute('BEGIN IMMEDIATE')
+            if maintenance.restoring(): return
             s=con.execute('SELECT * FROM backup_schedule WHERE id=1').fetchone()
             if not s or not s['enabled'] or not s['next_at'] or datetime.fromisoformat(s['next_at'])>now:
                 return

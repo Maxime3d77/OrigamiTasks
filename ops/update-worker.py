@@ -162,8 +162,23 @@ def handle_restore(root):
         name=payload.get('name','')
         if not isinstance(name,str) or not re.fullmatch(r'origami-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}\.fernet',name):
             raise ValueError('Archive invalide')
-        if rollback.exists(): raise ValueError('Retour arrière précédent à examiner')
+        # A previous worker may have died after stopping Docker or swapping SQLite.
+        state=root/'data/restore-state.json'
+        try: previous=json.loads(state.read_text()).get('status')
+        except (OSError,ValueError): previous=None
+        if previous=='running' or rollback.exists():
+            stopped=True
+            execute(['docker','compose','stop','origamitasks'],root,timeout=90)
+            if rollback.exists():
+                database=root/'data/origamitasks.db'
+                for suffix in ('-wal','-shm'):
+                    Path(str(database)+suffix).unlink(missing_ok=True)
+                os.replace(rollback,database)
+            execute(['docker','compose','up','-d','origamitasks'],root,timeout=180)
+            restore_write(root,'failed','Restauration interrompue ; retour à la base précédente demandé')
+            return
         with sqlite3.connect(root/'data/origamitasks.db') as con:
+            con.execute('BEGIN IMMEDIATE')
             if con.execute("SELECT 1 FROM runs WHERE status IN ('queued','running','cancelling') LIMIT 1").fetchone():
                 raise ValueError('Exécutions actives')
             if con.execute("SELECT 1 FROM updates WHERE status IN ('queued','running') LIMIT 1").fetchone():
@@ -200,7 +215,7 @@ def handle_restore(root):
         except Exception:
             restore_write(root,'failed','Retour arrière à contrôler sur l’hôte')
     finally:
-        request.unlink(missing_ok=True)
+        if not rollback.exists(): request.unlink(missing_ok=True)
 
 
 def selected_branch(root, fallback):
@@ -235,6 +250,10 @@ def loop(root,once=False):
             (root/'data/restore-worker-heartbeat.json').touch()
             handle_restore(root)
         except OSError: pass
+        if (root/'data/restore-request.json').exists() or (root/'data/restore-rollback.db').exists():
+            if once: break
+            time.sleep(5)
+            continue
         # Periodic, passive check: fetch only the pinned origin. Never install
         # updates automatically and never claim "up-to-date" if check failed.
         if not once and allowed_origin and time.monotonic()-last_auto_check>=3600:

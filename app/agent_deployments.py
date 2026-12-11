@@ -180,11 +180,16 @@ def cleanup_completed(*, keep=20, older_than_days=30):
             con.execute("DELETE FROM agent_deploy_batches WHERE id=?",(batch_id,))
     return {"removed":len(old),"remaining":len(completed)-len(old)}
 
+from . import maintenance
+
+
 def process_one():
+    if maintenance.restoring(): return False
     with db.session() as con:
         # Serialize the claim across any duplicate worker thread or process.
         # SQLite BEGIN IMMEDIATE prevents two processes choosing the same host.
         con.execute("BEGIN IMMEDIATE")
+        if maintenance.restoring(): return False
         item = con.execute(
             "SELECT t.id,t.batch_id,t.host,t.port,t.server_id,t.credential_id,"
             "b.platform,b.agent_group,b.proxmox_datacenter_id,b.proxmox_group_id,"
