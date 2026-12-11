@@ -108,3 +108,6 @@ Administrators can open History on a workflow card, compare a saved revision wit
 
 ### Resume a failed execution
 Administrators can resume a terminal failed step from a saved execution checkpoint. A new linked run retains the previous variables and step results; a graph edge returning to a previously successful step is blocked. The workflow must remain enabled and its steps and notifications unchanged. Only failures recorded after this upgrade, with a terminal failure edge and a checkpoint under 2 MiB, are supported. Portal runs, interrupted runs and duplicate resumes are excluded. Dependent workflows are not automatically triggered by a resumed run. Review partial remote effects before confirming.
+
+### Planning overview
+The Planning page forecasts enabled time-based workflows over 6 hours to 7 days, respecting workflow visibility permissions. Filter by folder, name/tag and schedule type, with paginated results and hourly trigger counts. The forecast is read-only and capped at 20,000 occurrences; truncated totals are lower bounds. Manual, dependency and webhook triggers are excluded. Counts estimate dispatches, not runtime or actual concurrency. Overdue schedules are shown once and projected from now.

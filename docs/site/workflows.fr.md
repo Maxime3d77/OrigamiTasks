@@ -109,3 +109,6 @@ Les administrateurs peuvent ouvrir Historique sur une carte workflow, comparer u
 
 ### Reprise d’une exécution en échec
 Un administrateur peut reprendre une étape en échec terminal depuis un point de reprise enregistré. Une nouvelle exécution liée conserve les variables et résultats précédents ; tout retour vers une étape déjà réussie est bloqué. Le workflow doit rester actif, avec étapes et notifications inchangées. Seuls les échecs enregistrés après cette mise à jour, avec branche d’échec terminale et contexte inférieur ou égal à 2 Mio, sont éligibles. Les exécutions du portail, interrompues et reprises en double sont exclues. Les workflows dépendants ne sont pas déclenchés automatiquement par une reprise. Vérifier les effets distants partiels avant confirmation.
+
+### Vue planification
+La rubrique Planification prévoit les workflows actifs à déclenchement horaire sur 6 heures à 7 jours, selon les droits de consultation. Filtres par dossier, nom/tag et type, résultats paginés et nombre de déclenchements par heure. La prévision est en lecture seule et plafonnée à 20 000 occurrences ; les totaux tronqués sont des minima. Les déclenchements manuels, dépendances et webhooks sont exclus. Les chiffres estiment les lancements, pas la durée ni la concurrence réelle. Les échéances en retard apparaissent une fois puis sont projetées à partir de maintenant.

@@ -904,6 +904,29 @@ def lookup_directory_groups(request:Request,q:str=''):
     return {'items':items,'warning':warning}
 
 
+from . import planning
+
+
+@app.get('/api/planning')
+def planning_forecast(request:Request,hours:int=24,page:int=1,page_size:int=50,q:str='',folder:str='',mode:str=''):
+    user=security.require(request)
+    if hours not in (6,24,48,72,168) or page<1 or page_size not in (15,50,100,200) or len(q)>120 or len(folder)>300 or mode not in ('','cron','interval','once'):
+        raise HTTPException(422,'Filtres de planification invalides')
+    with db.session() as con:
+        jobs=[db.obj(r,'acl_json','schedule_json','tags_json') for r in con.execute('SELECT id,name,folder,enabled,next_run_at,acl_json,schedule_json,tags_json FROM jobs')]
+    visible=[j for j in jobs if security.can_job(user,j,'view')]
+    selected=[j for j in visible if (not folder or j['folder']==folder or j['folder'].startswith(folder+'/'))
+              and (not q or q.casefold() in (' '.join([j['name'],j['folder'],*j['tags_json']])).casefold())]
+    if mode:
+        selected=[j for j in selected if j['schedule_json'].get('mode')==mode or (mode=='cron' and not j['schedule_json'].get('mode') and j['schedule_json'].get('cron'))]
+    result=planning.forecast(selected,hours)
+    pages=max(1,(result['total']+page_size-1)//page_size)
+    page=min(page,pages)
+    result['items']=result['items'][(page-1)*page_size:page*page_size]
+    return dict(result,page=page,pages=pages,page_size=page_size,
+                folders=sorted({j['folder'] for j in visible}))
+
+
 @app.get('/api/jobs')
 def list_jobs(request: Request):
     user=security.require(request)
