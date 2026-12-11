@@ -1804,6 +1804,35 @@ def update_channel(payload:dict[str,Any],request:Request):
     return {'git_branch':branch}
 
 
+from . import backups
+
+
+@app.get('/api/admin/backups')
+def list_backups(request:Request):
+    security.require(request,role='admin')
+    return {'items':backups.list_backups(),'max_database_bytes':backups.MAX_BYTES}
+
+
+@app.post('/api/admin/backups')
+def create_backup(request:Request):
+    user=security.require(request,role='admin',mutate=True)
+    try: name=backups.create()
+    except ValueError as exc: raise HTTPException(409,str(exc)) from None
+    except Exception: raise HTTPException(500,'Sauvegarde impossible ; vérifier le stockage et la clé') from None
+    db.audit(user['username'],'backup.create',name)
+    return {'name':name}
+
+
+@app.get('/api/admin/backups/{name}')
+def download_backup(name:str,request:Request):
+    user=security.require(request,role='admin')
+    try: path=backups.path_for(name)
+    except (ValueError,FileNotFoundError): raise HTTPException(404,'Sauvegarde introuvable') from None
+    db.audit(user['username'],'backup.download',name)
+    return FileResponse(path,filename=name,media_type='application/octet-stream',
+                        headers={'Cache-Control':'no-store'})
+
+
 @app.get('/api/updates')
 def updates(request:Request):
     security.require(request,role='admin')

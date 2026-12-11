@@ -50,3 +50,6 @@ Sur l’hôte Docker, `sudo bash ops/install-updater.sh` installe le service `or
 
 Le bouton « Tester la mise à jour (simulation) » vérifie la source Git épinglée, le fast-forward, la configuration Docker Compose et l'accès au répertoire de données **sans merger, installer ni redémarrer**. Cette simulation ne garantit ni le succès d'une mise à jour réelle, ni la possibilité de revenir en arrière après migration de schéma. La sauvegarde et la recette restent nécessaires.
 
+
+### Sauvegarde chiffrée depuis la console
+Administration → Sauvegardes permet à un administrateur de créer et télécharger un export SQLite cohérent, vérifié par quick_check puis chiffré avec Fernet et la VAULT_KEY existante. Limite de base : 128 Mio. Conserver une copie indépendante de la clé et du .env, indispensables à la récupération. Les fichiers de transfert, known_hosts et paramètres hôte ne sont pas exportés. Les archives restent sur le volume data/secure-backups jusqu’à suppression manuelle. Planification et restauration web ne sont pas encore disponibles. Pour restaurer, arrêter tous les services accédant à SQLite, sauvegarder l’état actuel et déchiffrer hors ligne avec la clé correspondante ; vérifier la base avant remplacement, puis démarrer sur une version compatible.

@@ -50,3 +50,6 @@ On the Docker host, `sudo bash ops/install-updater.sh` installs `origamitasks-up
 
 The « Test update (dry run) » button validates the pinned Git origin, fast-forward ancestry, Docker Compose configuration and writable data directory **without merging, installing or restarting**. This does not prove that a real upgrade will succeed or that schema migrations can be rolled back. Keep backups and perform a separate real-world test.
 
+
+### Encrypted browser backups
+Administration → Backups allows administrators to create and download a consistent SQLite export, checked with quick_check and encrypted using Fernet and the existing VAULT_KEY. Database limit: 128 MiB. Keep an independent copy of the key and .env for recovery. Transfer files, known_hosts and host settings are not included. Archives remain in data/secure-backups until manually removed. Scheduling and browser restore are not yet available. For recovery, stop all SQLite users, back up current state, decrypt offline using the matching key, validate the database before replacing it and start a compatible version.
