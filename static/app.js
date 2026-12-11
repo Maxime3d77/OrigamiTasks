@@ -15,8 +15,8 @@ const roleAdmin=()=>state.user?.role==='admin';
 const title=(name,subtitle,action='')=>`<div class="page-heading"><div><div class="eyebrow">ORIGAMITASKS / AUTOMATION</div><h1>${name}</h1><p>${subtitle}</p></div>${action}</div>`;
 const initials=()=>state.user?.display_name?.split(' ').map(x=>x[0]).join('').slice(0,2).toUpperCase()||'OT';
 const badgeTags=tags=>tags.map(t=>`<span class="chip tag">#${e(t)}</span>`).join('');
-function showPage(page){state.page=page;if(page==='runs'){const n=Number(localStorage.getItem(runPreferencesKey()));if([15,50,100,200].includes(n))runFilters.page_size=n;loadRunPage();}state.selectedRun=null;$('#breadcrumb').textContent=({dashboard:"Vue d'ensemble",jobs:'Workflows',portal:'Portail d’exploitation','portal-admin':'Formulaires',runs:'Exécutions',vault:'Coffre-fort',users:'Utilisateurs & droits',ldap:'LDAP / Active Directory',sso:'Authentification SSO',updates:'Mises à jour',backups:'Sauvegardes',zabbix:'Zabbix',datacenters:'DC Proxmox',agents:'Agents Linux / Windows','ssh-inventory':'Serveurs & groupes SSH',catalog:'Catalogue des tâches',audit:"Journal d'audit"})[page]||page;$$('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.page===page));$('.sidebar').classList.remove('visible');render()}
-function render(){const pages={dashboard, jobs, portal:portalPage,'portal-admin':portalAdminPage, runs, vault,users,updates,backups:backupPage,zabbix:zabbixPage,audit,datacenters,agents:agentsPage,catalog,ldap:ldapPage,sso:ssoPage,'ssh-inventory':sshInventoryPage};$('#content').innerHTML=(pages[state.page]||dashboard)();bindLocal()}
+function showPage(page){state.page=page;if(page==='runs'){const n=Number(localStorage.getItem(runPreferencesKey()));if([15,50,100,200].includes(n))runFilters.page_size=n;loadRunPage();}state.selectedRun=null;$('#breadcrumb').textContent=({dashboard:"Vue d'ensemble",jobs:'Workflows',portal:'Portail d’exploitation','portal-admin':'Formulaires',runs:'Exécutions',vault:'Coffre-fort',users:'Utilisateurs & droits',ldap:'LDAP / Active Directory',sso:'Authentification SSO',updates:'Mises à jour',backups:'Sauvegardes',zabbix:'Zabbix',datacenters:'DC Proxmox',agents:'Agents Linux / Windows','ssh-inventory':'Serveurs & groupes SSH',catalog:'Catalogue des tâches',audit:"Journal d'audit"})[page]||page;$$('.nav-item').forEach(b=>{const active=b.dataset.page===page;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});$('.sidebar').classList.remove('visible');render()}
+function render(){const pages={dashboard, jobs, portal:portalPage,'portal-admin':portalAdminPage, runs, vault,users,updates,backups:backupPage,zabbix:zabbixPage,audit,datacenters,agents:agentsPage,catalog,ldap:ldapPage,sso:ssoPage,'ssh-inventory':sshInventoryPage};$('#content').innerHTML=(pages[state.page]||dashboard)();decorateActions($('#content'));bindLocal()}
 function dashboard(){
  const tab=roleAdmin()?(state.dashboardTab||'tasks'):'tasks';
  const all=[['tasks','Tâches & exécutions'],['agents','Agents actifs'],['proxmox','DC Proxmox']];
@@ -34,10 +34,10 @@ function runStat(label,value,sub,icon,status){
 function dashboardTasks(){
  const s=state.summary;
  return '<div class="stats-grid">'
-  +'<div class="stat-card featured"><span class="label">Workflows disponibles</span><span class="stat-icon">◈</span><div class="value">'+(s.jobs||0)+'</div><div class="sub">'+(s.enabled||0)+' actifs</div></div>'
-  +runStat('Exécutions réussies',s.success||0,'Historique courant','✓','success')
-  +runStat('Exécutions échouées',s.failed||0,'Échecs et interruptions','⚑','errors')
-  +runStat('En cours / en attente',s.running||0,'Exécutions actives','◴','active')+'</div>'
+  +'<div class="stat-card featured"><span class="label">Workflows disponibles</span><span class="stat-icon">'+uiIcon('jobs',25)+'</span><div class="value">'+(s.jobs||0)+'</div><div class="sub">'+(s.enabled||0)+' actifs</div></div>'
+  +runStat('Exécutions réussies',s.success||0,'Historique courant',uiIcon('success',25),'success')
+  +runStat('Exécutions échouées',s.failed||0,'Échecs et interruptions',uiIcon('failed',25),'errors')
+  +runStat('En cours / en attente',s.running||0,'Exécutions actives',uiIcon('runs',25),'active')+'</div>'
   +'<div class="section-grid"><section><div class="panel"><div class="panel-title"><h2>Dernières exécutions</h2>'
   +'<button class="text-btn" data-action="page" data-page="runs">Voir tout ↗</button></div>'
   +runsTable(state.runs.slice(0,7))+'</div>'
@@ -47,10 +47,10 @@ function dashboardTasks(){
   +'<div class="panel"><div class="panel-title"><h2>Répartition des exécutions</h2>'
   +'<span class="hint">Historique non archivé</span></div>'+activityBars()+'</div>'
   +'<div class="panel"><div class="panel-title"><h2>Actions rapides</h2></div><div class="quick-grid">'
-  +'<button class="quick-card" data-action="create"><span>⤳</span><b>Créer un workflow</b><small>Visuel et conditionnel</small></button>'
-  +'<button class="quick-card" data-action="page" data-page="runs"><span>◷</span><b>Consulter les logs</b><small>Dernières exécutions</small></button>'
-  +'<button class="quick-card" data-action="page" data-page="vault"><span>◇</span><b>Coffre sécurisé</b><small>Secrets chiffrés</small></button>'
-  +'<button class="quick-card" data-action="page" data-page="updates"><span>⇣</span><b>Version & Git</b><small>Maintenance</small></button>'
+  +'<button class="quick-card" data-action="create"><span>'+uiIcon('jobs',23)+'</span><b>Créer un workflow</b><small>Visuel et conditionnel</small></button>'
+  +'<button class="quick-card" data-action="page" data-page="runs"><span>'+uiIcon('runs',23)+'</span><b>Consulter les logs</b><small>Dernières exécutions</small></button>'
+  +'<button class="quick-card" data-action="page" data-page="vault"><span>'+uiIcon('vault',23)+'</span><b>Coffre sécurisé</b><small>Secrets chiffrés</small></button>'
+  +'<button class="quick-card" data-action="page" data-page="updates"><span>'+uiIcon('updates',23)+'</span><b>Version & Git</b><small>Maintenance</small></button>'
   +'</div></div></section></div>';
 }
 function dashboardAgents(){
@@ -77,7 +77,7 @@ function dashboardAgents(){
 function dashboardProxmox(){
   const dcs=state.datacenters||[];
   const items=dcs.slice(0,80).map(dc=>'<article class="job-card overview-dc-card">'
-    +'<div class="job-card-head"><div class="job-icon">◈</div><span class="chip tag">'
+    +'<div class="job-card-head"><div class="job-icon">'+uiIcon('datacenters',22)+'</div><span class="chip tag">'
     +e(dc.kind==='node'?'Nœud seul':'Cluster')+'</span></div>'
     +'<h3>'+e(dc.name)+'</h3><p>'+e(dc.url)+'</p>'
     +'<button class="btn tiny" data-action="page" data-page="datacenters">Ouvrir Proxmox ↗</button></article>').join('');
@@ -109,7 +109,7 @@ function jobs(){
   const schedule=j.schedule_json||{};
   const sourceJob=state.jobs.find(x=>x.id===schedule.source_job_id);
    const scheduleLabel=schedule.mode==='dependency'?'Après '+(sourceJob?.name||'workflow #'+schedule.source_job_id)+' ('+(schedule.on_status==='failed'?'échec':'réussite')+')':schedule.mode==='once'?'Une fois : '+(schedule.at||''):(schedule.mode==='interval'?'Toutes les '+schedule.every+' '+schedule.unit:(schedule.cron||'Déclenchement manuel'));
-  return '<article class="job-card"><div class="job-card-head"><div class="job-icon">⤳</div>'+(j.enabled?'<span class="status success">Actif</span>':'<span class="status">Désactivé</span>')+'</div>'
+  return '<article class="job-card"><div class="job-card-head"><div class="job-icon">'+uiIcon('jobs',22)+'</div>'+(j.enabled?'<span class="status success">Actif</span>':'<span class="status">Désactivé</span>')+'</div>'
   +'<h3>'+e(j.name)+'</h3><p>'+e(j.description||'Aucune description définie.')+'</p>'
   +'<div><span class="chip folder">▱ '+e(j.folder)+'</span>'+badgeTags(j.tags_json||[])+'</div>'
   +'<div class="muted tinytext">'+j.steps_json.length+' étapes · '+e(scheduleLabel)+'</div>'
@@ -1131,6 +1131,26 @@ function selectField(label,name,entries,value){return `<div class="field"><span>
 
 /* Visual workspace helpers: all labels and paths are escaped before entering HTML. */
 const sidebarIcons={
+ portal:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M10 9v12m4-8h4m-4 4h4"/>',
+ 'portal-admin':'<rect x="5" y="4" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="5" rx="1"/><path d="m8 12 1 1 2-2m2 2h3m-8 4 1 1 2-2m2 2h3"/>',
+ sso:'<path d="m12 2 8 3v6c0 5-3 8-8 11-5-3-8-6-8-11V5z"/><path d="m8 12 3 3 5-6"/>',
+ zabbix:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M5 12h4l2-5 3 10 2-5h3"/>',
+ backups:'<ellipse cx="10" cy="5" rx="7" ry="3"/><path d="M3 5v12c0 2 3 3 7 3M17 5v5M3 11c0 2 3 3 7 3m5 1h6v6m0-6-6 6"/>',
+ folder:'<path d="M3 5h7l2 3h9v12H3z"/>',
+ play:'<path d="m8 5 12 7-12 7z"/>',
+ edit:'<path d="m14 5 5 5M4 20l5-1L21 7l-4-4L5 15z"/>',
+ history:'<path d="M3 12a9 9 0 1 1 3 6M3 5v7h7m2-5v5l4 2"/>',
+ copy:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V3H3v13h5"/>',
+ webhook:'<circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><circle cx="12" cy="5" r="3"/><path d="m10 8-3 6m8-6 3 6M9 17h6"/>',
+ success:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+ failed:'<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>',
+ refresh:'<path d="M20 7a9 9 0 1 0 1 9M20 2v5h-5"/>',
+ search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
+ menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
+ logout:'<path d="M10 4H4v16h6m4-12 4 4-4 4m-6-4h13"/>',
+ dark:'<path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11z"/>',
+ light:'<circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>',
+ cyber:'<path d="m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5z"/>',
  dashboard:'<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
  jobs:'<rect x="2" y="4" width="7" height="6" rx="1.5"/><rect x="15" y="14" width="7" height="6" rx="1.5"/><path d="M9 7h5a4 4 0 0 1 4 4v3M18 14l-3-3m3 3 3-3"/>',
  catalog:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
@@ -1144,10 +1164,27 @@ const sidebarIcons={
  ldap:'<circle cx="5" cy="12" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 12h5m0 0V5h5m-5 7v7h5"/>',
  audit:'<path d="M7 3h9l4 4v14H7z"/><path d="M16 3v5h4M10 12h7m-7 4h7m-7-8h2"/>'
 };
+function uiIcon(name,size=20){
+ const path=sidebarIcons[name];
+ return path?'<svg class="ui-icon" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+path+'</svg>':'';
+}
 function decorateSidebar(){
- $('.nav-item[data-page]').forEach(btn=>{
-  const glyph=btn.querySelector('.nav-glyph'),path=sidebarIcons[btn.dataset.page];
-  if(glyph&&path)glyph.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+path+'</svg>';
+ $$('.nav-item[data-page]').forEach(btn=>{
+  const glyph=btn.querySelector('.nav-glyph');
+  if(glyph&&sidebarIcons[btn.dataset.page])glyph.innerHTML=uiIcon(btn.dataset.page);
+  if(btn.classList.contains('active'))btn.setAttribute('aria-current','page');
+ });
+ const controls=[['.search-wrap>span','search'],['#menuToggle','menu'],['#logoutBtn','logout']];
+ controls.forEach(([selector,name])=>{const el=$(selector);if(el)el.innerHTML=uiIcon(name);});
+}
+function decorateActions(root=document){
+ const icons={'run-job':'play','edit':'edit','clone':'copy','webhook':'webhook','job-versions':'history','refresh':'refresh','backup-create':'backups','run-resume':'refresh','backup-refresh':'refresh','refresh-updates':'refresh'};
+ $$('button.btn[data-action]',root).forEach(btn=>{
+  const name=icons[btn.dataset.action];
+  if(!name||btn.querySelector('svg')||btn.children.length)return;
+  const label=btn.textContent.trim().replace(/^[▶↻⇣⧉↗＋+]+\s*/u,'');
+  if(label){btn.textContent=label;btn.insertAdjacentHTML('afterbegin',uiIcon(name,15));}
+  else {btn.innerHTML=uiIcon(name,16);if(btn.title)btn.setAttribute('aria-label',btn.title);}
  });
 }
 
@@ -1185,7 +1222,7 @@ function folderChoices(folders){
 function folderTreeMarkup(folders,chosen,action,showCounts=false){
  const walk=(nodes,nested=false)=>'<ul class="folder-tree'+(nested?' folder-tree-children':'')+'">'+nodes.map(n=>{
   const count=showCounts?state.jobs.filter(j=>j.folder===n.path||j.folder.startsWith(n.path+'/')).length:0;
-  return '<li class="folder-tree-item"><button type="button" class="folder-node '+(chosen===n.path?'active':'')+'" data-action="'+action+'" data-path="'+e(n.path)+'" title="'+e(n.path)+'" '+(chosen===n.path?'aria-current="true"':'')+'><span class="folder-icon" aria-hidden="true">▱</span><span class="folder-name">'+e(n.name)+'</span>'+(showCounts?'<small>'+count+'</small>':'')+'</button>'+(n.children.length?walk(n.children,true):'')+'</li>';
+  return '<li class="folder-tree-item"><button type="button" class="folder-node '+(chosen===n.path?'active':'')+'" data-action="'+action+'" data-path="'+e(n.path)+'" title="'+e(n.path)+'" '+(chosen===n.path?'aria-current="true"':'')+'><span class="folder-icon" aria-hidden="true">'+uiIcon('folder',16)+'</span><span class="folder-name">'+e(n.name)+'</span>'+(showCounts?'<small>'+count+'</small>':'')+'</button>'+(n.children.length?walk(n.children,true):'')+'</li>';
  }).join('')+'</ul>';
  return walk(folderTree(folders));
 }
@@ -2558,8 +2595,8 @@ async function handleSubmit(ev){
    await refresh();showPage('datacenters');
   }catch(ex){toast(ex.message,false);if(submit)submit.disabled=false}
   return
- }if(ev.target.id==='loginForm'){ev.preventDefault();const form=new FormData(ev.target);$('#authError').textContent='';try{await api('/login','POST',{username:form.get('username'),password:form.get('password')});const r=await api('/me');state.user=r.user;$('#auth').hidden=true;$('#application').hidden=false;$('#userAvatar').textContent=initials();$('#adminNav').hidden=!roleAdmin();if(!roleAdmin())$$('.side-admin').forEach(x=>x.hidden=true);await refresh();await openStartupLocation()}catch(ex){$('#authError').textContent=ex.message}}else if(ev.target.id==='credentialForm'){ev.preventDefault();const f=new FormData(ev.target);const payload={};for(const k of ['username','password','token','private_key','passphrase'])if(f.get(k)?.trim())payload[k]=f.get(k);try{await api('/credentials','POST',{name:f.get('name'),kind:f.get('kind'),payload});closeModal();toast('Secret chiffré et enregistré');await refresh()}catch(ex){toast(ex.message,false)}}}
-function initTheme(){let theme=localStorage.getItem('origami-theme')||'dark';document.body.className='theme-'+theme;$('#themeToggle').textContent={dark:'☾',light:'☀',cyber:'✧'}[theme]||'☾'}
+ }if(ev.target.id==='loginForm'){ev.preventDefault();const form=new FormData(ev.target);$('#authError').textContent='';try{await api('/login','POST',{username:form.get('username'),password:form.get('password')});const r=await api('/me');state.user=r.user;$('#auth').hidden=true;$('#application').hidden=false;$('#userAvatar').textContent=initials();$('#adminNav').hidden=!roleAdmin();if(!roleAdmin())$$('.side-admin,.side-admin-only').forEach(x=>x.hidden=true);await refresh();await openStartupLocation()}catch(ex){$('#authError').textContent=ex.message}}else if(ev.target.id==='credentialForm'){ev.preventDefault();const f=new FormData(ev.target);const payload={};for(const k of ['username','password','token','private_key','passphrase'])if(f.get(k)?.trim())payload[k]=f.get(k);try{await api('/credentials','POST',{name:f.get('name'),kind:f.get('kind'),payload});closeModal();toast('Secret chiffré et enregistré');await refresh()}catch(ex){toast(ex.message,false)}}}
+function initTheme(){let theme=localStorage.getItem('origami-theme')||'dark';document.body.className='theme-'+theme;$('#themeToggle').innerHTML=uiIcon(['dark','light','cyber'].includes(theme)?theme:'dark')}
 function parseDeepLink(hash){
  const match=/^#\/(runs|jobs)\/([1-9]\d{0,14})$/.exec(hash||'');
  return match?{kind:match[1],id:Number(match[2])}:null;

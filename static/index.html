@@ -17,14 +17,14 @@
 </div>
 <div id="application" class="app-shell" hidden>
   <aside class="sidebar"><div class="brand"><img src="/assets/logo.png" alt="OrigamiTasks"><span>origami<b>tasks</b><small>AUTOMATION STUDIO</small></span></div>
-   <div class="side-kicker">ESPACE DE TRAVAIL</div>
+   <div class="sidebar-scroll"><div class="side-kicker">ESPACE DE TRAVAIL</div>
    <nav id="nav">
     <button class="nav-item active" data-page="dashboard"><span class="nav-glyph">◫</span> Vue d'ensemble</button>
     <button class="nav-item" data-page="portal"><span class="nav-glyph">↗</span> Portail d’exploitation</button>
     <button class="nav-item" data-page="jobs"><span class="nav-glyph">⤳</span> Workflows <span id="navCount" class="nav-count"></span></button>
     <button class="nav-item" data-page="catalog"><span class="nav-glyph">▦</span> Catalogue des tâches</button>
     <button class="nav-item" data-page="runs"><span class="nav-glyph">◴</span> Exécutions</button>
-    <button class="nav-item" data-page="vault"><span class="nav-glyph">◇</span> Coffre-fort</button>
+    <button class="nav-item side-admin-only" data-page="vault"><span class="nav-glyph">◇</span> Coffre-fort</button>
    </nav><div class="side-kicker side-admin">ADMINISTRATION</div><nav id="adminNav">
     <button class="nav-item" data-page="portal-admin"><span class="nav-glyph">▤</span> Formulaires</button>
     <button class="nav-item" data-page="agents"><span class="nav-glyph">◉</span> Agents Linux / Windows</button>
@@ -37,9 +37,9 @@
     <button class="nav-item" data-page="backups"><span class="nav-glyph">▣</span> Sauvegardes</button>
     <button class="nav-item" data-page="updates"><span class="nav-glyph">⇣</span> Mises à jour <span id="updateNavBadge" class="update-nav-badge" hidden>MAJ</span></button>
     <button class="nav-item" data-page="audit"><span class="nav-glyph">▤</span> Journal d'audit</button>
-   </nav><div class="sidebar-bottom"><div class="system-status"><span class="status-dot"></span> Moteur actif <span id="sidebarVersion">v__APP_VERSION__</span></div><div class="sidebar-tagline">Built for human automation.</div></div>
+   </nav></div><div class="sidebar-bottom"><div class="system-status"><span class="status-dot"></span> Moteur actif <span id="sidebarVersion">v__APP_VERSION__</span></div><div class="sidebar-tagline">Built for human automation.</div></div>
   </aside>
-  <div class="main-area"><header class="topbar"><button class="mobile-menu" id="menuToggle" aria-label="Menu">☰</button><div class="breadcrumb"><span>Workspace</span><span class="chevron">/</span><strong id="breadcrumb">Vue d'ensemble</strong></div><div class="top-actions"><div class="search-wrap"><span>⌕</span><input id="globalSearch" aria-label="Rechercher" placeholder="Rechercher un workflow, tag, dossier..."/><kbd>⌘ K</kbd></div><button class="theme-button" id="themeToggle" title="Changer de thème">☾</button><button id="logoutBtn" class="icon-button" title="Déconnexion">⇥</button><div class="avatar" id="userAvatar">AD</div></div></header>
+  <div class="main-area"><header class="topbar"><button class="mobile-menu" id="menuToggle" aria-label="Menu">☰</button><div class="breadcrumb"><span>Workspace</span><span class="chevron">/</span><strong id="breadcrumb">Vue d'ensemble</strong></div><div class="top-actions"><div class="search-wrap"><span>⌕</span><input id="globalSearch" aria-label="Rechercher" placeholder="Rechercher un workflow, tag, dossier..."/><kbd>⌘ K</kbd></div><button class="theme-button" id="themeToggle" title="Changer de thème" aria-label="Changer de thème">☾</button><button id="logoutBtn" class="icon-button" title="Déconnexion" aria-label="Déconnexion">⇥</button><div class="avatar" id="userAvatar">AD</div></div></header>
   <main id="content" class="content"></main></div>
 </div>
 <div id="modalRoot"></div><div id="toast" role="status" aria-live="polite"></div>
